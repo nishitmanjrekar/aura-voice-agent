@@ -210,11 +210,16 @@ class OrderTools:
             warranty_months=item["warranty_months"])
 
     def propose_request(self, sid, item_id: str, kind: str, reason: str):
+        kind = (kind or "").strip().lower()
+        reason = (reason or "").strip().lower()
+        valid_kinds = ("cancel", "return", "replacement", "warranty")
+        if kind not in valid_kinds:
+            return {"error": "invalid_kind", "valid_kinds": list(valid_kinds)}
         verdict = self.check_eligibility(sid, item_id, reason)
         if "error" in verdict:
             return verdict
         if kind not in verdict["options"]:
-            return {"error": "not_eligible", "why": verdict["why"]}
+            return {"error": "not_eligible", "why": verdict["why"], "allowed_options": verdict["options"]}
         rid = _id()
         # A newer proposal replaces older unconfirmed ones in this session.
         self.db.run("UPDATE service_requests SET status='cancelled'"
@@ -577,9 +582,18 @@ class OrderTools:
         """Single entry point for Gemini function calls."""
         if name not in self.MODEL_TOOLS:
             return {"error": "unknown_tool"}
-        args = {k: v for k, v in args.items() if k != "sid"}
+        clean = {}
+        for k, v in (args or {}).items():
+            if k == "sid":
+                continue
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                clean[k] = str(int(v)) if isinstance(v, float) and v.is_integer() else str(v)
+            elif isinstance(v, str):
+                clean[k] = v.strip()
+            else:
+                clean[k] = v
         try:
-            return getattr(self, name)(sid, **args)
+            return getattr(self, name)(sid, **clean)
         except (TypeError, AttributeError):
             self.db.rollback()
             return {"error": "bad_arguments"}

@@ -57,5 +57,9 @@ def gemini_turn(history, text, run_tool):
             break
         response = chat.send_message([types.Part.from_function_response(
             name=c.name, response=run_tool(c.name, dict(c.args or {}))) for c in calls])
-    return response.text or "Sorry, could you rephrase that?"
+    try:
+        reply = response.text
+    except Exception:
+        reply = None
+    return (reply or "").strip() or "Sorry, could you rephrase that?"
 

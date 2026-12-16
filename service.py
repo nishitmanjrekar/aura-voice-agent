@@ -123,6 +123,8 @@ class Support:
         history = self._locked(self._history, sid)
         cards = []
         unfiled = set()  # items needing staff approval with no request created yet
+        read_cache = {}
+        read_only_tools = {"search_products", "list_orders", "list_requests", "check_eligibility"}
 
         def call(name, args):
             self._outbox = None
@@ -133,6 +135,11 @@ class Support:
             if name == "escalate" and unfiled:
                 return {"error": "create_request_first", "next_step": NEXT_STEP,
                         "item_ids": sorted(unfiled)}
+            cache_key = None
+            if name in read_only_tools:
+                cache_key = (name, json.dumps(args or {}, sort_keys=True, default=str))
+                if cache_key in read_cache:
+                    return read_cache[cache_key]
             try:
                 out, code = self._locked(call, name, args)
             except Exception:
@@ -148,6 +155,8 @@ class Support:
                 cards.append(out)
             if code:
                 cards.append({"demo_otp": code})  # never sent to the model
+            if cache_key is not None and "error" not in out:
+                read_cache[cache_key] = out
             return out
 
         limited = False

@@ -17,6 +17,9 @@ class Phase3OperationsDeskTests(unittest.TestCase):
     def setUp(self):
         for limiter in main.limits.values():
             limiter.hits.clear()
+        patcher = mock.patch.object(main, "ADMIN_TOKEN", "a" * 20)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.c = TestClient(main.app, raise_server_exceptions=False)
         self.admin_h = {"X-Admin-Token": "a" * 20}
 
