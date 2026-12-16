@@ -72,6 +72,12 @@ class Limiter:
             self.hits[key] = recent + [now] if ok else recent
             return ok
 
+    def blocked(self, key):
+        with self.lock:
+            now = self.clock()
+            recent = [t for t in self.hits.get(key, []) if now - t < self.seconds]
+            return len(recent) >= self.limit
+
 
 class Support:
     def __init__(self, db, llm, send_otp, clock=None):
@@ -234,6 +240,9 @@ class Support:
 
     def admin_audit_logs(self, action="", q="", limit=100):
         return self._locked(self.tools.admin_audit_logs, action, q, limit)
+
+    def audit_staff_auth_fail(self, ip: str):
+        self._locked(self.tools._log, "staff_auth", "admin_auth_failed", f"ip:{ip[:45]}")
 
     def transcript(self, sid):
         return [{"speaker": "Customer" if m["role"] == "user" else "Aria", "text": m["text"]}

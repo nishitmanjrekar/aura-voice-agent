@@ -42,7 +42,17 @@ class OrderTools:
         self.db, self.send_otp, self.clock = db, send_otp, clock
         self.sms_available = True
 
+    def cleanup_expired_sessions(self):
+        cutoff = (self.clock() - timedelta(minutes=30)).isoformat()
+        cur = self.db.run(
+            "DELETE FROM sessions WHERE customer_id IS NULL AND created_at < ?"
+            " AND id NOT IN (SELECT session_id FROM escalations)",
+            cutoff,
+        )
+        return cur.rowcount
+
     def new_session(self):
+        self.cleanup_expired_sessions()
         sid = _id()
         self.db.run("INSERT INTO sessions (id, created_at) VALUES (?,?)",
                     sid, self.clock().isoformat())
@@ -130,7 +140,7 @@ class OrderTools:
               and hmac.compare_digest(s["otp_hash"].split(":")[-1], _hash(sid, code.strip())))
         if ok:
             self.db.run("UPDATE sessions SET customer_id=pending_customer_id,"
-                        " otp_hash=NULL WHERE id=?", sid)
+                        " pending_customer_id=NULL, otp_hash=NULL WHERE id=?", sid)
         self._log(sid, "otp_passed" if ok else "otp_failed")
         self.db.commit()
         return {"verified": ok}

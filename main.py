@@ -29,15 +29,42 @@ support = Support(db, gemini_turn, send_otp)
 support.tools.sms_available = DEMO  # no SMS provider is wired in
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "")
 limits = {"session": Limiter(10), "turn": Limiter(20), "confirm": Limiter(10),
-          "admin": Limiter(20), "catalog": Limiter(60)}
+          "admin": Limiter(20), "admin_fail": Limiter(5), "catalog": Limiter(60)}
+
+
+def client_ip(request: Request) -> str:
+    if demo_enabled(os.getenv("TRUST_PROXY")):
+        xff = request.headers.get("x-forwarded-for", "")
+        if xff:
+            return xff.split(",")[0].strip()
+    return request.client.host if request.client else "?"
 
 
 def limit(name, request: Request):
-    if not limits[name].allow(request.client.host if request.client else "?"):
+    if not limits[name].allow(client_ip(request)):
         raise HTTPException(429, "rate_limited")
 
 
 app = FastAPI(title="Aura Voice Agent API")
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), geolocation=()"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com; "
+        "img-src 'self' data:; "
+        "connect-src 'self'; "
+        "frame-ancestors 'none'"
+    )
+    return response
 
 
 class Strict(BaseModel):
@@ -126,6 +153,9 @@ class RefundAction(BaseModel):
 
 def staff(request: Request, token: str, allowed_roles=None) -> str:
     limit("admin", request)
+    ip = client_ip(request)
+    if limits["admin_fail"].blocked(ip):
+        raise HTTPException(429, "too_many_failed_attempts")
     candidates = [
         ("admin", ADMIN_TOKEN or os.getenv("ADMIN_TOKEN", "")),
         ("manager", STAFF_MANAGER_TOKEN or os.getenv("STAFF_MANAGER_TOKEN", "")),
@@ -136,6 +166,8 @@ def staff(request: Request, token: str, allowed_roles=None) -> str:
         if len(configured) >= 16 and hmac.compare_digest(token.encode(), configured.encode()):
             matched_role = role
     if not matched_role:
+        limits["admin_fail"].allow(ip)
+        support.audit_staff_auth_fail(ip)
         raise HTTPException(401, "unauthorized")
     if allowed_roles and matched_role not in allowed_roles:
         raise HTTPException(403, "forbidden_for_role")
