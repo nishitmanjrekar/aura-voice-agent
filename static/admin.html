@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aura staff desk</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#101A33;--bg:#F3F5F9;--line:#D9DEE8;--muted:#56607A;--blue:#2346E0;--teal:#0B7A6A;--amber:#8F5600;--red:#B3261E;--wave:#A9B2C6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'IBM Plex Sans',system-ui,sans-serif}
+header{background:var(--ink);color:#fff;padding:14px 24px;display:flex;justify-content:space-between}header b{font-size:18px}
+.badge{display:inline-block;padding:1px 10px;border-radius:99px;border:1px solid currentColor;font-size:12px;font-weight:600;color:var(--amber)}.badge.message{color:var(--muted)}
+main{max-width:1240px;margin:auto;padding:20px}.panel,.stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px}
+button{font-family:inherit;font-weight:600;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--blue);background:#fff;color:var(--blue);cursor:pointer}button.primary{background:var(--blue);color:#fff}button:disabled{opacity:.45}:focus-visible{outline:3px solid var(--blue)}
+input,textarea{font:inherit;border:1px solid var(--line);border-radius:8px;padding:10px}textarea{width:100%;min-height:90px}
+#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}.stat b{display:block;font-size:30px}
+.row{display:flex;gap:8px;margin-top:8px}
+.work{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.item{display:grid;width:100%;grid-template-columns:120px minmax(0,1fr) 120px 90px;gap:8px;align-items:center;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;color:var(--ink);padding:10px}
+.item[aria-pressed=true]{background:#EAEEFD}#msg{color:var(--muted)}#msg.error{color:var(--red)}.hidden{display:none}
+@media(max-width:900px){.work{grid-template-columns:minmax(0,1fr)}#stats{grid-template-columns:1fr 1fr}.item{grid-template-columns:1fr auto}}
+</style></head><body>
+<header><b>Aura Electronics</b><span>Staff desk</span></header>
+<main><h1>Open escalations</h1>
+<input id="t" type="password" placeholder="Admin token" aria-label="Admin token"> <button id="load" class="primary">Load</button>
+<p id="msg" role="status">Enter the admin token to see the queue.</p>
+<div id="stats"></div>
+<div class="work"><div id="list" class="panel hidden"></div><div id="detail" class="panel hidden"></div></div></main>
+<script>
+const $ = id => document.getElementById(id);
+function make(parent, tag, cls, text) { const d = document.createElement(tag); d.className = cls; if (text !== undefined) d.textContent = text; parent.appendChild(d); return d; }
+function say(text, bad) { $('msg').textContent = text; $('msg').className = bad ? 'error' : ''; }
+async function call(path, body) {
+  const r = await fetch(path, {method: body ? 'POST' : 'GET', headers: {'X-Admin-Token': $('t').value, 'Content-Type': 'application/json'}, body: body && JSON.stringify(body)});
+  if (!r.ok) throw new Error(r.status === 401 ? 'That token was not accepted.' : r.status === 429 ? 'Too many requests. Wait a minute.' : 'Request failed (' + r.status + ').');
+  return r.json();
+}
+// Type, item, reason and value come from the summary text; anything else is shown as written.
+function read(e) {
+  const m = e.request_id && e.summary.match(/^(\w+) of (.+), reason (\w+), rule (\w+), Rs ([\d.]+)\.$/);
+  if (m) return {type: m[1], title: m[2], reason: m[3].replace(/_/g, ' '), rule: m[4].replace(/_/g, ' '), value: +m[5]};
+  return {type: e.request_id ? 'request' : 'message', title: e.summary, reason: '', value: 0};
+}
+const money = v => v ? '₹' + v.toLocaleString('en-IN') : '';
+function open_(e, row) {
+  document.querySelectorAll('.item').forEach(b => b.setAttribute('aria-pressed', b === row));
+  const box = $('detail'), d = read(e); box.textContent = ''; box.className = 'panel';
+  make(box, 'h2', '', d.title);
+  if (d.reason) make(box, 'p', '', `${d.type}: ${d.reason} (${d.rule}) ${money(d.value)}`);
+  const note = make(box, 'textarea', ''); note.maxLength = 500; note.placeholder = 'Note (required)'; note.setAttribute('aria-label', 'Note');
+  const actions = make(box, 'div', 'row');
+  for (const [label, approve] of e.request_id ? [['Approve', true], ['Reject', false]] : [['Close', false]]) {
+    const b = make(actions, 'button', label === 'Reject' ? '' : 'primary', label);
+    b.onclick = async () => {
+      if (!note.value.trim()) return say('Add a note first.', true);
+      actions.querySelectorAll('button').forEach(x => x.disabled = true);
+      try { const r = await call('/admin/escalations/' + e.id, {approve, note: note.value}); await load(); if (r.error) say('Could not apply: ' + r.error.replace(/_/g, ' '), true); }
+      catch (err) { say(err.message, true); actions.querySelectorAll('button').forEach(x => x.disabled = false); }
+    };
+  }
+}
+async function load() {
+  say('Loading…');
+  for (const id of ['stats', 'list', 'detail']) $(id).textContent = '';
+  $('list').className = $('detail').className = 'panel hidden';
+  try {
+    const rows = await call('/admin/escalations');
+    const need = rows.filter(e => e.request_id).length;
+    for (const [n, label] of [[rows.length, 'Open'], [need, 'Need a decision'], [rows.length - need, 'Messages to close'], [money(rows.reduce((s, e) => s + read(e).value, 0)) || '₹0', 'Item value in review']]) {
+      const s = make($('stats'), 'div', 'stat'); make(s, 'b', '', n); make(s, 'span', '', label);
+    }
+    say(rows.length ? '' : 'Nothing is waiting. New escalations appear after you press Load.');
+    if (!rows.length) return;
+    $('list').className = 'panel';
+    for (const e of rows) {
+      const d = read(e), row = make($('list'), 'button', 'item');
+      make(make(row, 'span', ''), 'span', 'badge ' + d.type, d.type);
+      make(row, 'strong', '', d.title); make(row, 'span', '', d.reason); make(row, 'span', '', money(d.value));
+      row.onclick = () => open_(e, row);
+    }
+    open_(rows[0], $('list').firstChild);
+  } catch (err) { say(err.message, true); }
+}
+$('load').onclick = load;
+$('t').onkeydown = e => { if (e.key === 'Enter') load(); };
+</script></body></html>

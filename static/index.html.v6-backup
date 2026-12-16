@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aura Electronics Support</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); opacity: 0.8; }
+      50% { transform: scale(1.15); opacity: 0.4; }
+      100% { transform: scale(0.95); opacity: 0.8; }
+    }
+    .pulsing-ring {
+      animation: pulse-ring 2s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans flex flex-col items-center p-4 md:p-8">
+
+  <!-- Header -->
+  <header class="w-full max-w-5xl flex items-center justify-between py-4 border-b border-slate-800 mb-6">
+    <div class="flex items-center gap-3">
+      <div class="h-10 w-10 rounded-full bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-bold text-lg">
+        ⚡
+      </div>
+      <div>
+        <h1 class="text-xl font-bold tracking-tight text-white">Aura Electronics</h1>
+        <p class="text-xs text-slate-400">AI Voice Specialist: <span class="text-emerald-400 font-medium">Aria</span> (Indian English)</p>
+      </div>
+    </div>
+    <!-- Live Status Pill -->
+    <div id="statusBadge" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-xs font-medium text-slate-400">
+      <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+      <span id="statusText">Ready</span>
+    </div>
+  </header>
+
+  <!-- Main Grid -->
+  <main class="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-3 gap-6 flex-grow">
+    
+    <!-- Left Column: Voice Call Center Console -->
+    <section class="lg:col-span-2 bg-slate-900/60 border border-slate-800/80 rounded-2xl p-6 flex flex-col justify-between backdrop-blur-sm">
+      
+      <!-- Visual Orb / Audio Feedback -->
+      <div class="flex flex-col items-center justify-center py-10">
+        <div id="orbContainer" class="relative flex items-center justify-center w-36 h-36">
+          <div id="orbGlow" class="absolute w-full h-full rounded-full bg-slate-800 opacity-20"></div>
+          <div id="orbCore" class="relative w-24 h-24 rounded-full bg-slate-800 border-2 border-slate-700 flex items-center justify-center text-3xl shadow-xl transition-all duration-300">
+            🎙️
+          </div>
+        </div>
+        <p id="liveUtterance" class="mt-6 text-sm text-center text-slate-400 italic max-w-md min-h-[40px] px-4">
+          Start a call to speak, or type your question below.
+        </p>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex justify-center gap-4 pt-4 border-t border-slate-800">
+        <button id="startBtn" onclick="startCall()" class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-sm transition-all shadow-lg shadow-emerald-950 flex items-center gap-2 disabled:opacity-40">
+          <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2a1 1 0 011.02-.24c1.12.37 2.33.57 3.57.57a1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.57a1 1 0 01-.25 1.02l-2.2 2.2z"/></svg>
+          Start Call
+        </button>
+        <button id="endBtn" onclick="endCall()" disabled class="px-6 py-3 rounded-xl bg-rose-600 text-white disabled:opacity-40 font-medium text-sm flex items-center gap-2">
+          <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.996.996 0 010-1.41C3.28 8.77 7.42 7 12 7s8.72 1.77 11.71 4.67c.39.39.39 1.02 0 1.41l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.1-.7-.28-.79-.74-1.69-1.36-2.67-1.85-.33-.16-.56-.5-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg>
+          End Call
+        </button>
+      </div>
+    </section>
+
+    <aside class="bg-slate-900/60 border border-slate-800 rounded-2xl p-5 flex flex-col gap-3 text-sm">
+      <div id="chat" aria-live="polite" class="h-80 overflow-y-auto space-y-2"></div>
+      <div id="cards" class="space-y-2"></div>
+      <div class="flex gap-2"><input id="msg" maxlength="1000" aria-label="Message" placeholder="Type a message" class="flex-1 min-w-0 rounded-lg bg-slate-950 border border-slate-700 px-3 py-2">
+      <button onclick="sendTyped()" class="rounded-lg bg-emerald-600 px-4">Send</button></div>
+    </aside>
+  </main>
+
+  <!-- Post-Call Results Container (Visible after End Call) -->
+  <section id="resultsSection" class="w-full max-w-5xl mt-6 hidden bg-slate-900/80 border border-slate-800 rounded-2xl p-6">
+    <h2 class="text-lg font-bold text-white mb-4 flex items-center gap-2">
+      <span>📊</span> Post-Call Assessment Output
+    </h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      
+      <!-- Call Transcript -->
+      <div>
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Chronological Transcript</h3>
+        <div id="transcriptBox" class="h-64 overflow-y-auto space-y-3 bg-slate-950 p-4 rounded-xl border border-slate-800 text-xs">
+          <!-- Injected via JS -->
+        </div>
+      </div>
+
+      <!-- Structured Summary JSON -->
+      <div>
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Structured Call Outcome (JSON)</h3>
+        <pre id="summaryJsonBox" class="h-64 overflow-y-auto bg-slate-950 p-4 rounded-xl border border-slate-800 text-emerald-400 font-mono text-xs leading-relaxed">
+{ "status": "Waiting for call to complete..." }
+        </pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- Application Logic -->
+  <script>
+    let recognition = null;
+    let isCallActive = false;
+    let conversationMessages = [];
+    let indianVoice = null;
+
+    // Load and select preferred Indian English voice
+    function loadVoices() {
+      const voices = window.speechSynthesis.getVoices();
+      // Look for en-IN voice, fallback to any English
+      indianVoice = voices.find(v => v.lang === 'en-IN') || 
+                    voices.find(v => v.name.includes('India')) ||
+                    voices.find(v => v.lang.startsWith('en')) || 
+                    voices[0];
+    }
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+    loadVoices();
+
+    // Setup Web Speech Recognition
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.lang = 'en-IN'; // Indian English recognition
+
+      recognition.onresult = async (event) => {
+        const transcript = event.results[0][0].transcript;
+        document.getElementById('liveUtterance').innerText = `You: "${transcript}"`;
+        if (isCallActive) {
+          await processUserUtterance(transcript);
+        }
+      };
+
+      recognition.onerror = (event) => {
+        console.warn("Speech recognition error:", event.error);
+        if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network'].includes(event.error)) {
+          isCallActive = false; setState('ready'); setButtons();
+          document.getElementById('liveUtterance').innerText = 'Voice is unavailable (' + event.error + '). Check the microphone, or type instead.';
+        } else if (isCallActive && event.error !== 'no-speech') {
+          setState('listening');
+          try { recognition.start(); } catch(e) {}
+        }
+      };
+
+      recognition.onend = () => {
+        // Automatically restart listening if call is still active and agent is not speaking
+        if (isCallActive && document.getElementById('statusText').innerText === 'Listening...') {
+          try { recognition.start(); } catch(e) {}
+        }
+      };
+    } else {
+      document.getElementById("liveUtterance").innerText = "Voice input needs Chrome or Edge. You can type instead.";
+    }
+
+    function setState(state) {
+      const badge = document.getElementById('statusBadge');
+      const dot = document.getElementById('statusDot');
+      const text = document.getElementById('statusText');
+      const glow = document.getElementById('orbGlow');
+      const core = document.getElementById('orbCore');
+
+      glow.className = "absolute w-full h-full rounded-full transition-all duration-500 ";
+
+      if (state === 'listening') {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400";
+        text.innerText = "Listening...";
+        glow.classList.add("bg-emerald-500", "pulsing-ring");
+        core.className = "relative w-24 h-24 rounded-full bg-emerald-950 border-2 border-emerald-500 text-3xl shadow-xl flex items-center justify-center transition-all";
+      } else if (state === 'thinking') {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse";
+        text.innerText = "Thinking...";
+        glow.classList.add("bg-amber-500", "opacity-40");
+        core.className = "relative w-24 h-24 rounded-full bg-amber-950 border-2 border-amber-500 text-3xl shadow-xl flex items-center justify-center transition-all";
+      } else if (state === 'speaking') {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-sky-400";
+        text.innerText = "Speaking...";
+        glow.classList.add("bg-sky-500", "pulsing-ring");
+        core.className = "relative w-24 h-24 rounded-full bg-sky-950 border-2 border-sky-500 text-3xl shadow-xl flex items-center justify-center transition-all";
+      } else {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-slate-500";
+        text.innerText = "Ready";
+        glow.classList.add("bg-slate-800", "opacity-20");
+        core.className = "relative w-24 h-24 rounded-full bg-slate-800 border-2 border-slate-700 text-3xl shadow-xl flex items-center justify-center transition-all";
+      }
+    }
+
+    let sessionId = null, busy = false;
+    async function api(path, body) {
+      const res = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})});
+      if (!res.ok) throw new Error(res.status === 404 ? 'Session expired. Press End Call, then start again.' : res.status === 429 ? 'Too many requests. Wait a minute.' : res.status === 409 ? 'Still answering your last message.' : 'Request failed. Please try again.');
+      return res.json();
+    }
+    function add(box, text) {
+      const d = document.createElement('div');
+      d.className = 'rounded-lg bg-slate-950 border border-slate-800 p-2 whitespace-pre-wrap';
+      d.textContent = text; document.getElementById(box).appendChild(d); d.scrollIntoView({block: 'nearest'}); return d;
+    }
+    const rupees = p => '₹' + (p / 100).toLocaleString('en-IN');
+    function showCard(c) {
+      for (const p of c.products || []) add('cards', `${p.name}, ${rupees(p.price_paise)}, ${p.stock ? 'in stock' : 'out of stock'}\n${p.specs}`);
+      for (const i of c.items || []) add('cards', `${i.order_number}: ${i.product}, ${i.status}${i.eta ? ', expected ' + i.eta : ''}`);
+      for (const r of c.requests || []) add('cards', `${r.kind} for ${r.product}: ${r.status}${r.refund_status ? ', refund ' + r.refund_status : ''}`);
+      if (c.escalated) add('cards', 'Sent to a human support queue.');
+      if (c.demo_otp) add('cards', 'Demo only. Your code is ' + c.demo_otp);
+      if (c.request_id) {
+        // The server keeps only the newest unconfirmed request, so drop older buttons.
+        Array.from(document.getElementById('cards').children).forEach(d => { if (d.dataset.pending) d.remove(); });
+        const d = add('cards', `Submit ${c.kind} request for ${c.product}?${c.needs_human ? ' A person will review it.' : ''} `);
+        d.dataset.pending = '1';
+        const b = document.createElement('button');
+        b.textContent = 'Confirm'; b.className = 'ml-2 rounded bg-emerald-600 px-3 py-1';
+        b.onclick = async () => {
+          b.disabled = true;
+          const done = () => { delete d.dataset.pending; };
+          try { const r = await api('/chat/confirm', {session_id: sessionId, request_id: c.request_id});
+            done(); d.textContent = r.error ? 'Not submitted: ' + r.error : `${c.kind} request: ${r.status}`; }
+          catch (e) { b.disabled = false; add('chat', e.message); }
+        };
+        d.appendChild(b);
+      }
+    }
+    function render(cards) {
+      if (!cards.length) return;
+      const box = document.getElementById('cards');
+      Array.from(box.children).forEach(d => { if (!d.dataset.pending) d.remove(); });
+      cards.forEach(showCard);
+      const seen = new Set();
+      Array.from(box.children).forEach(d => { if (seen.has(d.textContent)) d.remove(); else seen.add(d.textContent); });
+    }
+    function listen() { if (isCallActive && recognition) { setState('listening'); try { recognition.start(); } catch (e) {} } else setState('ready'); }
+    function setButtons() { document.getElementById('startBtn').disabled = isCallActive; document.getElementById('endBtn').disabled = !isCallActive && !sessionId; }
+    function startCall() {
+      isCallActive = true; setButtons();
+      speakAgentResponse('Hello, this is Aria from Aura Electronics. How can I help?', listen);
+    }
+    async function processUserUtterance(text) {
+      if (busy) return;
+      busy = true; setState('thinking'); add('chat', 'You: ' + text);
+      try {
+        sessionId = sessionId || (await api('/session')).session_id; setButtons();
+        const data = await api('/chat/turn', {session_id: sessionId, message: text});
+        add('chat', 'Aria: ' + data.reply); render(data.cards);
+        if (isCallActive) speakAgentResponse(data.reply, listen); else setState('ready');
+      } catch (err) { add('chat', err.message); listen(); }
+      finally { busy = false; }
+    }
+    function sendTyped() { const i = document.getElementById('msg'); if (i.value.trim() && !busy) { try { recognition.stop(); } catch (e) {} processUserUtterance(i.value.trim()); i.value = ''; } }
+    document.getElementById('msg').onkeydown = e => { if (e.key === 'Enter') sendTyped(); };
+
+    let speech = 0;
+    function speakAgentResponse(text, onComplete) {
+      const mine = ++speech;  // cancelled speech must not reopen the microphone
+      window.speechSynthesis.cancel();
+      setState('speaking');
+      document.getElementById('liveUtterance').innerText = `Aria: "${text}"`;
+
+      const utterance = new SpeechSynthesisUtterance(text);
+      if (indianVoice) utterance.voice = indianVoice;
+      utterance.rate = 1.0;
+      utterance.pitch = 1.05;
+
+      utterance.onend = () => {
+        if (mine === speech && onComplete) onComplete();
+      };
+
+      utterance.onerror = () => {
+        if (mine === speech && onComplete) onComplete();
+      };
+
+      window.speechSynthesis.speak(utterance);
+    }
+
+    async function endCall() {
+      isCallActive = false; window.speechSynthesis.cancel();
+      try { recognition.stop(); } catch (e) {}
+      setState('ready');
+      if (!sessionId) return setButtons();
+      try {
+        const data = await api('/chat/end', {session_id: sessionId});
+        const box = document.getElementById('transcriptBox'); box.textContent = '';
+        data.transcript.forEach(t => add('transcriptBox', `${t.speaker}: ${t.text}`));
+        document.getElementById('summaryJsonBox').textContent = JSON.stringify(data.structured_summary, null, 2);
+        document.getElementById('resultsSection').classList.remove('hidden');
+        sessionId = null; document.getElementById('chat').textContent = ''; document.getElementById('cards').textContent = '';
+      } catch (err) { add('chat', err.message); sessionId = null; }
+      setButtons();
+    }
+  </script>
+</body>
+</html>
