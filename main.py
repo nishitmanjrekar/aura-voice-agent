@@ -29,7 +29,7 @@ support = Support(db, gemini_turn, send_otp)
 support.tools.sms_available = DEMO  # no SMS provider is wired in
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "")
 limits = {"session": Limiter(10), "turn": Limiter(20), "confirm": Limiter(10),
-          "admin": Limiter(20)}
+          "admin": Limiter(20), "catalog": Limiter(60)}
 
 
 def limit(name, request: Request):
@@ -37,7 +37,7 @@ def limit(name, request: Request):
         raise HTTPException(429, "rate_limited")
 
 
-app = FastAPI(title="Aura Electronics Support API")
+app = FastAPI(title="Aura Voice Agent API")
 
 
 class Strict(BaseModel):
@@ -70,6 +70,12 @@ def home():
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/products")
+def products(request: Request, query: str = "", category: str = "", max_price: str = ""):
+    limit("catalog", request)
+    return support.catalog(query=query, category=category, max_price=max_price)
 
 
 @app.post("/session")

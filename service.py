@@ -193,6 +193,9 @@ class Support:
         except self.db.integrity_error:
             return {"error": "no_longer_eligible"}
 
+    def catalog(self, query="", category="", max_price=""):
+        return self._locked(self.tools.search_products, "", query, category, max_price)
+
     def escalations(self):
         return self._locked(self.tools.open_escalations)
 
