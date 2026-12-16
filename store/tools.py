@@ -281,12 +281,52 @@ class OrderTools:
         return True
 
     # --- staff (never exposed to the model) ---------------------------
-    def open_escalations(self):
-        return [dict(r) for r in self.db.all(
-            "SELECT id, request_id, summary FROM escalations WHERE status='open'"
-            " ORDER BY created_at LIMIT 100")]
+    def open_escalations(self, status: str = "open", q: str = ""):
+        where, params = [], []
+        if status in ("open", "closed"):
+            where.append("e.status=?")
+            params.append(status)
+        term = (q or "").strip().lower()
+        if term:
+            like = f"%{term}%"
+            where.append(
+                "(LOWER(e.summary) LIKE ? OR LOWER(e.id) LIKE ?"
+                " OR LOWER(COALESCE(o.order_number, '')) LIKE ?"
+                " OR LOWER(COALESCE(p.name, '')) LIKE ?"
+                " OR LOWER(COALESCE(c.name, sc.name, '')) LIKE ?"
+                " OR COALESCE(c.phone, sc.phone, '') LIKE ?)"
+            )
+            params.extend([like] * 6)
+        clause = ("WHERE " + " AND ".join(where)) if where else ""
+        rows = self.db.all(
+            "SELECT e.id, e.session_id, e.request_id, e.summary, e.status, e.note, e.created_at,"
+            " r.kind, r.reason, r.status AS request_status,"
+            " o.order_number, i.id AS item_id, i.price_paise, p.sku, p.name AS product,"
+            " COALESCE(c.id, sc.id) AS customer_id,"
+            " COALESCE(c.name, sc.name) AS customer_name,"
+            " COALESCE(c.phone, sc.phone) AS customer_phone"
+            " FROM escalations e"
+            " LEFT JOIN service_requests r ON r.id=e.request_id"
+            " LEFT JOIN order_items i ON i.id=r.item_id"
+            " LEFT JOIN orders o ON o.order_number=i.order_number"
+            " LEFT JOIN products p ON p.sku=i.sku"
+            " LEFT JOIN customers c ON c.id=o.customer_id"
+            " LEFT JOIN sessions s ON s.id=e.session_id"
+            " LEFT JOIN customers sc ON sc.id=s.customer_id"
+            f" {clause} ORDER BY e.created_at DESC LIMIT 100",
+            *params,
+        )
+        out = [dict(r) for r in rows]
+        for row in out:
+            if row.get("created_at") is not None:
+                row["created_at"] = str(row["created_at"])
+        return out
 
-    def decide(self, escalation_id, approve: bool, note: str):
+    def get_escalation(self, escalation_id: str):
+        row = self.db.one("SELECT id, request_id, status FROM escalations WHERE id=?", escalation_id)
+        return dict(row) if row else None
+
+    def decide(self, escalation_id, approve: bool, note: str, actor: str = "staff"):
         if not self.db.run("UPDATE escalations SET status='closed', note=?"
                            " WHERE id=? AND status='open'", note, escalation_id).rowcount:
             return {"error": "not_open"}
@@ -299,9 +339,226 @@ class OrderTools:
                 return {"error": "cannot_apply"}
             self.db.run("UPDATE service_requests SET status=? WHERE id=?",
                         "approved" if approve else "cancelled", req["id"])
-        self._log("staff", ("approved" if approve else "rejected") if req else "closed", escalation_id)
+        self._log(actor, ("approved" if approve else "rejected") if req else "closed", escalation_id)
         self.db.commit()
         return {"closed": True}
+
+    def admin_overview(self):
+        orders_rows = self.db.all("SELECT status, COUNT(*) AS n FROM orders GROUP BY status")
+        orders_by_status = {r["status"]: r["n"] for r in orders_rows}
+        rev = self.db.one(
+            "SELECT COALESCE(SUM(i.price_paise), 0) AS total FROM order_items i"
+            " JOIN orders o ON o.order_number=i.order_number WHERE o.status<>'cancelled'"
+        )["total"]
+        esc_open = self.db.one("SELECT COUNT(*) AS n FROM escalations WHERE status='open'")["n"]
+        esc_closed = self.db.one("SELECT COUNT(*) AS n FROM escalations WHERE status='closed'")["n"]
+        pending_approvals = self.db.one(
+            "SELECT COUNT(*) AS n FROM escalations WHERE status='open' AND request_id IS NOT NULL"
+        )["n"]
+        value_in_review = self.db.one(
+            "SELECT COALESCE(SUM(i.price_paise), 0) AS total FROM escalations e"
+            " JOIN service_requests r ON r.id=e.request_id"
+            " JOIN order_items i ON i.id=r.item_id"
+            " WHERE e.status='open'"
+        )["total"]
+        req_rows = self.db.all(
+            "SELECT status, COUNT(*) AS n FROM service_requests WHERE status<>'proposed' GROUP BY status"
+        )
+        req_by_status = {r["status"]: r["n"] for r in req_rows}
+        kind_rows = self.db.all(
+            "SELECT kind, COUNT(*) AS n FROM service_requests WHERE status<>'proposed' GROUP BY kind ORDER BY n DESC"
+        )
+        reason_rows = self.db.all(
+            "SELECT reason, COUNT(*) AS n FROM service_requests WHERE status<>'proposed' GROUP BY reason ORDER BY n DESC"
+        )
+        ref_pending = self.db.one(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(amount_paise), 0) AS total FROM refunds WHERE status='pending'"
+        )
+        ref_processed = self.db.one(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(amount_paise), 0) AS total FROM refunds WHERE status='processed'"
+        )
+        customers_count = self.db.one("SELECT COUNT(*) AS n FROM customers")["n"]
+        resolved_reqs = req_by_status.get("approved", 0) + req_by_status.get("cancelled", 0)
+        total_reqs = resolved_reqs + req_by_status.get("needs_human", 0)
+        resolution_rate = round((resolved_reqs / total_reqs) * 100, 1) if total_reqs else 100.0
+        return {
+            "orders": {
+                "total": sum(orders_by_status.values()),
+                "by_status": orders_by_status,
+                "revenue_paise": rev,
+            },
+            "escalations": {
+                "open": esc_open,
+                "closed": esc_closed,
+                "pending_approvals": pending_approvals,
+                "general_open": esc_open - pending_approvals,
+                "value_in_review_paise": value_in_review,
+            },
+            "requests": {
+                "total": total_reqs,
+                "approved": req_by_status.get("approved", 0),
+                "needs_human": req_by_status.get("needs_human", 0),
+                "rejected": req_by_status.get("cancelled", 0),
+                "by_kind": [{"kind": r["kind"], "count": r["n"]} for r in kind_rows],
+                "by_reason": [{"reason": r["reason"], "count": r["n"]} for r in reason_rows],
+            },
+            "refunds": {
+                "pending_count": ref_pending["n"],
+                "pending_paise": ref_pending["total"],
+                "processed_count": ref_processed["n"],
+                "processed_paise": ref_processed["total"],
+            },
+            "customers_count": customers_count,
+            "resolution_rate": resolution_rate,
+        }
+
+    def admin_customers(self, q: str = ""):
+        term = (q or "").strip().lower()
+        params = []
+        where = ""
+        if term:
+            like = f"%{term}%"
+            where = "WHERE LOWER(c.name) LIKE ? OR c.phone LIKE ? OR LOWER(c.id) LIKE ?"
+            params = [like, like, like]
+        rows = self.db.all(
+            "SELECT c.id, c.name, c.phone,"
+            " COUNT(DISTINCT o.order_number) AS order_count,"
+            " COALESCE(SUM(CASE WHEN o.status<>'cancelled' THEN i.price_paise ELSE 0 END), 0) AS total_spent_paise,"
+            " COUNT(DISTINCT CASE WHEN r.status<>'proposed' THEN r.id END) AS request_count"
+            " FROM customers c"
+            " LEFT JOIN orders o ON o.customer_id=c.id"
+            " LEFT JOIN order_items i ON i.order_number=o.order_number"
+            " LEFT JOIN service_requests r ON r.item_id=i.id"
+            f" {where} GROUP BY c.id, c.name, c.phone ORDER BY c.id",
+            *params,
+        )
+        customers = []
+        for r in rows:
+            c = dict(r)
+            orders = self.db.all(
+                "SELECT o.order_number, o.status, o.placed_at, o.delivered_at, p.name AS product, i.price_paise"
+                " FROM orders o JOIN order_items i ON i.order_number=o.order_number"
+                " JOIN products p ON p.sku=i.sku WHERE o.customer_id=? ORDER BY o.placed_at DESC",
+                c["id"],
+            )
+            c["orders"] = [
+                {**dict(o), "placed_at": str(o["placed_at"])[:10],
+                 "delivered_at": str(o["delivered_at"])[:10] if o["delivered_at"] else None}
+                for o in orders
+            ]
+            customers.append(c)
+        return customers
+
+    def admin_orders(self, status: str = "", q: str = ""):
+        where, params = [], []
+        if status in ("processing", "shipped", "delivered", "cancelled"):
+            where.append("o.status=?")
+            params.append(status)
+        term = (q or "").strip().lower()
+        if term:
+            like = f"%{term}%"
+            where.append(
+                "(LOWER(o.order_number) LIKE ? OR LOWER(c.name) LIKE ? OR c.phone LIKE ?"
+                " OR LOWER(p.name) LIKE ? OR LOWER(COALESCE(o.tracking_no, '')) LIKE ?)"
+            )
+            params.extend([like] * 5)
+        clause = ("WHERE " + " AND ".join(where)) if where else ""
+        rows = self.db.all(
+            "SELECT o.order_number, o.status, o.placed_at, o.delivered_at, o.payment_method,"
+            " o.carrier, o.tracking_no, o.eta,"
+            " c.id AS customer_id, c.name AS customer_name, c.phone AS customer_phone,"
+            " i.id AS item_id, i.price_paise, p.sku, p.name AS product,"
+            " (SELECT r.kind || ':' || r.status FROM service_requests r"
+            "  WHERE r.item_id=i.id AND r.status<>'proposed' ORDER BY r.created_at DESC LIMIT 1) AS active_request"
+            " FROM orders o"
+            " JOIN customers c ON c.id=o.customer_id"
+            " JOIN order_items i ON i.order_number=o.order_number"
+            " JOIN products p ON p.sku=i.sku"
+            f" {clause} ORDER BY o.placed_at DESC LIMIT 200",
+            *params,
+        )
+        out = [dict(r) for r in rows]
+        for row in out:
+            row["placed_at"] = str(row["placed_at"])[:10] if row["placed_at"] else None
+            row["delivered_at"] = str(row["delivered_at"])[:10] if row["delivered_at"] else None
+        return out
+
+    def admin_requests(self, status: str = "", kind: str = "", q: str = ""):
+        where, params = ["r.status<>'proposed'"], []
+        if status == "rejected":
+            where.append("r.status='cancelled'")
+        elif status in ("approved", "needs_human"):
+            where.append("r.status=?")
+            params.append(status)
+        if kind in ("cancel", "return", "replacement", "warranty"):
+            where.append("r.kind=?")
+            params.append(kind)
+        term = (q or "").strip().lower()
+        if term:
+            like = f"%{term}%"
+            where.append(
+                "(LOWER(r.id) LIKE ? OR LOWER(o.order_number) LIKE ? OR LOWER(p.name) LIKE ?"
+                " OR LOWER(c.name) LIKE ? OR c.phone LIKE ?)"
+            )
+            params.extend([like] * 5)
+        clause = "WHERE " + " AND ".join(where)
+        rows = self.db.all(
+            "SELECT r.id, r.item_id, r.kind, r.reason,"
+            " CASE r.status WHEN 'cancelled' THEN 'rejected' ELSE r.status END AS status,"
+            " r.created_at, r.confirmed_at,"
+            " o.order_number, p.name AS product, i.price_paise,"
+            " c.name AS customer_name, c.phone AS customer_phone,"
+            " f.id AS refund_id, f.status AS refund_status, f.amount_paise AS refund_paise"
+            " FROM service_requests r"
+            " JOIN order_items i ON i.id=r.item_id"
+            " JOIN orders o ON o.order_number=i.order_number"
+            " JOIN products p ON p.sku=i.sku"
+            " JOIN customers c ON c.id=o.customer_id"
+            " LEFT JOIN refunds f ON f.request_id=r.id"
+            f" {clause} ORDER BY r.created_at DESC LIMIT 200",
+            *params,
+        )
+        out = [dict(r) for r in rows]
+        for row in out:
+            row["created_at"] = str(row["created_at"]) if row["created_at"] else None
+            row["confirmed_at"] = str(row["confirmed_at"]) if row["confirmed_at"] else None
+        return out
+
+    def process_refund(self, refund_id: str, note: str = "", actor: str = "staff"):
+        if not self.db.run(
+            "UPDATE refunds SET status='processed' WHERE id=? AND status='pending'",
+            refund_id,
+        ).rowcount:
+            return {"error": "not_pending"}
+        detail = f"{refund_id}: {note.strip()}" if note.strip() else refund_id
+        self._log(actor, "refund_processed", detail[:500])
+        self.db.commit()
+        return {"processed": True, "refund_id": refund_id}
+
+    def admin_audit_logs(self, action: str = "", q: str = "", limit: int = 100):
+        where, params = [], []
+        if action:
+            where.append("action=?")
+            params.append(action)
+        term = (q or "").strip().lower()
+        if term:
+            like = f"%{term}%"
+            where.append("(LOWER(action) LIKE ? OR LOWER(detail) LIKE ? OR LOWER(session_id) LIKE ?)")
+            params.extend([like] * 3)
+        clause = ("WHERE " + " AND ".join(where)) if where else ""
+        rows = self.db.all(
+            f"SELECT id, session_id, action, detail, created_at FROM audit_log"
+            f" {clause} ORDER BY created_at DESC LIMIT ?",
+            *params, max(1, min(limit, 250)),
+        )
+        out = []
+        for r in rows:
+            d = dict(r)
+            if d["action"] == "otp_requested" and len(d["detail"]) == 64:
+                d["detail"] = f"phone_sha256:{d['detail'][:10]}..."
+            d["created_at"] = str(d["created_at"])
+            out.append(d)
+        return out
 
     def _add_escalation(self, sid, request_id, summary):
         self.db.run("INSERT INTO escalations (id, session_id, request_id, summary, created_at)"

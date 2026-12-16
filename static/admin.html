@@ -1,82 +1,712 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aura staff desk</title>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aura Voice Agent &mdash; Operations Desk</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#101A33;--bg:#F3F5F9;--line:#D9DEE8;--muted:#56607A;--blue:#2346E0;--teal:#0B7A6A;--amber:#8F5600;--red:#B3261E;--wave:#A9B2C6}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'IBM Plex Sans',system-ui,sans-serif}
-header{background:var(--ink);color:#fff;padding:14px 24px;display:flex;justify-content:space-between}header b{font-size:18px}
-.badge{display:inline-block;padding:1px 10px;border-radius:99px;border:1px solid currentColor;font-size:12px;font-weight:600;color:var(--amber)}.badge.message{color:var(--muted)}
-main{max-width:1240px;margin:auto;padding:20px}.panel,.stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px}
-button{font-family:inherit;font-weight:600;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--blue);background:#fff;color:var(--blue);cursor:pointer}button.primary{background:var(--blue);color:#fff}button:disabled{opacity:.45}:focus-visible{outline:3px solid var(--blue)}
-input,textarea{font:inherit;border:1px solid var(--line);border-radius:8px;padding:10px}textarea{width:100%;min-height:90px}
-#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}.stat b{display:block;font-size:30px}
-.row{display:flex;gap:8px;margin-top:8px}
-.work{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
-.item{display:grid;width:100%;grid-template-columns:120px minmax(0,1fr) 120px 90px;gap:8px;align-items:center;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;color:var(--ink);padding:10px}
-.item[aria-pressed=true]{background:#EAEEFD}#msg{color:var(--muted)}#msg.error{color:var(--red)}.hidden{display:none}
-@media(max-width:900px){.work{grid-template-columns:minmax(0,1fr)}#stats{grid-template-columns:1fr 1fr}.item{grid-template-columns:1fr auto}}
-</style></head><body>
-<header><b>Aura Electronics</b><span>Staff desk</span></header>
-<main><h1>Open escalations</h1>
-<input id="t" type="password" placeholder="Admin token" aria-label="Admin token"> <button id="load" class="primary">Load</button>
-<p id="msg" role="status">Enter the admin token to see the queue.</p>
-<div id="stats"></div>
-<div class="work"><div id="list" class="panel hidden"></div><div id="detail" class="panel hidden"></div></div></main>
+:root{
+  --ink:#0F172A; --ink-soft:#334155; --muted:#64748B;
+  --bg:#F1F5F9; --surface:#FFFFFF; --surface-alt:#F8FAFC;
+  --line:#E2E8F0; --line-strong:#CBD5E1;
+  --brand:#2563EB; --brand-dark:#1D4ED8; --brand-soft:#EFF6FF;
+  --teal:#0D9488; --teal-soft:#F0FDFA;
+  --amber:#B45309; --amber-soft:#FFFBEB;
+  --red:#DC2626; --red-soft:#FEF2F2;
+  --radius:14px; --shadow:0 1px 3px rgba(15,23,42,.06), 0 6px 18px rgba(15,23,42,.04);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 'IBM Plex Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3,strong,.brand-name{font-family:'Plus Jakarta Sans','IBM Plex Sans',system-ui,sans-serif}
+
+header{
+  position:sticky;top:0;z-index:25;
+  background:#0F172A;color:#fff;padding:12px 24px;
+  display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  border-bottom:1px solid rgba(255,255,255,.08);
+}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-mark{
+  width:34px;height:34px;border-radius:10px;
+  background:linear-gradient(135deg,#2563EB,#0EA5E9);
+  display:grid;place-items:center;font-weight:700;font-size:15px;color:#fff;flex:none;
+}
+.brand-name{font-size:16px;font-weight:700;display:block;line-height:1.2}
+.brand-sub{font-size:12px;color:#94A3B8;display:block}
+.auth-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.auth-bar input{
+  min-height:38px;min-width:220px;background:rgba(255,255,255,.1);
+  border:1px solid rgba(255,255,255,.2);color:#fff;border-radius:8px;padding:0 12px;font:inherit;
+}
+.auth-bar input::placeholder{color:#94A3B8}
+.auth-bar input:focus{outline:none;border-color:#60A5FA;background:rgba(255,255,255,.15)}
+.role-pill{
+  padding:4px 11px;border-radius:99px;font-size:12px;font-weight:700;text-transform:uppercase;
+  letter-spacing:.05em;background:rgba(37,99,235,.25);color:#93C5FD;border:1px solid rgba(147,197,253,.35);
+}
+.role-pill.hidden{display:none}
+
+button{
+  font-family:inherit;font-size:13.5px;font-weight:600;min-height:38px;padding:0 14px;
+  border-radius:8px;border:1px solid var(--line-strong);background:#fff;color:var(--ink);
+  cursor:pointer;transition:background .15s,border-color .15s,color .15s;
+}
+button:hover:not(:disabled){border-color:var(--brand);color:var(--brand);background:var(--brand-soft)}
+button.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+button.primary:hover:not(:disabled){background:var(--brand-dark);border-color:var(--brand-dark);color:#fff}
+button.danger{border-color:#FECACA;color:var(--red);background:#fff}
+button.danger:hover:not(:disabled){background:var(--red-soft);border-color:var(--red)}
+button.sm{min-height:32px;padding:0 10px;font-size:12.5px}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+input.field,select.field,textarea{
+  font:inherit;border:1px solid var(--line-strong);border-radius:8px;padding:0 12px;min-height:38px;background:#fff;color:var(--ink);
+}
+textarea{width:100%;min-height:86px;padding:10px 12px;resize:vertical}
+
+.shell{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:calc(100vh - 63px)}
+nav.sidebar{
+  background:var(--surface);border-right:1px solid var(--line);padding:16px 12px;
+  display:flex;flex-direction:column;gap:4px;
+}
+.nav-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);padding:6px 10px}
+nav.sidebar button{
+  width:100%;text-align:left;border:0;background:transparent;color:var(--ink-soft);
+  padding:0 12px;min-height:40px;display:flex;align-items:center;justify-content:space-between;border-radius:9px;
+}
+nav.sidebar button:hover{background:var(--surface-alt);color:var(--ink)}
+nav.sidebar button.active{background:var(--brand-soft);color:var(--brand);font-weight:700}
+.nav-badge{
+  background:var(--brand);color:#fff;font-size:11px;font-weight:700;
+  padding:1px 7px;border-radius:99px;min-width:20px;text-align:center;
+}
+.nav-badge:empty{display:none}
+
+main{padding:20px 24px 36px;max-width:1360px;width:100%}
+.banner{
+  padding:11px 14px;border-radius:10px;margin-bottom:16px;font-size:13.5px;font-weight:500;
+  background:var(--surface);border:1px solid var(--line);color:var(--ink-soft);
+}
+.banner.error{background:var(--red-soft);border-color:#FECACA;color:var(--red)}
+.banner.ok{background:var(--teal-soft);border-color:#99F6E4;color:#115E59}
+.hidden{display:none!important}
+
+.page-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.page-head h1{margin:0;font-size:21px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.toolbar input.field{min-width:240px;flex:1}
+.seg{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:3px;gap:3px}
+.seg button{min-height:32px;border:0;background:transparent;color:var(--muted);padding:0 11px;font-size:13px}
+.seg button.active{background:var(--ink);color:#fff}
+
+.panel,.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:12px;margin-bottom:18px}
+.stat span{display:block;font-size:12.5px;color:var(--muted);font-weight:500}
+.stat b{display:block;font-size:26px;margin:4px 0 2px;letter-spacing:-.02em}
+.stat small{font-size:12px;color:var(--muted)}
+.analytics-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.analytics-grid h3{margin:0 0 10px;font-size:15px}
+
+.work{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.85fr);gap:16px;align-items:start}
+.esc-row{
+  display:grid;width:100%;grid-template-columns:108px minmax(0,1fr) auto;gap:10px;
+  align-items:center;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;
+  color:var(--ink);padding:12px 14px;background:#fff;
+}
+.esc-row:first-child{border-top:0}
+.esc-row:hover{background:var(--surface-alt)}
+.esc-row[aria-pressed=true]{background:var(--brand-soft)}
+.esc-title{font-weight:600;display:block;color:var(--ink)}
+.esc-sub{font-size:12.5px;color:var(--muted);display:block;margin-top:2px}
+.esc-val{font-weight:700;text-align:right;white-space:nowrap}
+
+.badge{
+  display:inline-flex;align-items:center;padding:2px 9px;border-radius:99px;
+  font-size:11.5px;font-weight:600;text-transform:capitalize;white-space:nowrap;
+  background:var(--brand-soft);color:var(--brand);border:1px solid #BFDBFE;
+}
+.badge.approved,.badge.delivered,.badge.processed,.badge.closed{background:var(--teal-soft);color:var(--teal);border-color:#99F6E4}
+.badge.needs_human,.badge.processing,.badge.shipped,.badge.pending,.badge.open,.badge.return,.badge.warranty,.badge.replacement{background:var(--amber-soft);color:var(--amber);border-color:#FDE68A}
+.badge.rejected,.badge.cancelled,.badge.cancel{background:var(--red-soft);color:var(--red);border-color:#FECACA}
+.badge.message{background:var(--surface-alt);color:var(--muted);border-color:var(--line-strong)}
+
+.detail-kv{display:grid;grid-template-columns:118px 1fr;gap:6px 10px;font-size:13.5px;margin:12px 0;padding:12px;background:var(--surface-alt);border-radius:10px;border:1px solid var(--line)}
+.detail-kv span.k{color:var(--muted);font-weight:600}
+.row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:10px 12px;border-top:1px solid var(--line);text-align:left;vertical-align:middle}
+th{border-top:0;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:var(--surface-alt)}
+tr:hover td{background:var(--surface-alt)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+.muted{color:var(--muted)}
+
+@media(max-width:980px){
+  .shell{grid-template-columns:1fr}
+  nav.sidebar{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px}
+  nav.sidebar .nav-label{display:none}
+  nav.sidebar button{width:auto;white-space:nowrap}
+  .work{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">A</div>
+    <div>
+      <span class="brand-name">Aura Voice Agent</span>
+      <span class="brand-sub">Operations Desk &amp; Support Control</span>
+    </div>
+  </div>
+  <div class="auth-bar">
+    <span id="roleBadge" class="role-pill hidden"></span>
+    <input id="t" type="password" placeholder="Staff access token" aria-label="Staff access token">
+    <button id="load" class="primary">Connect</button>
+    <button id="refreshBtn" class="hidden" onclick="refreshCurrent()">Refresh</button>
+  </div>
+</header>
+
+<div class="shell">
+  <nav class="sidebar" aria-label="Operations modules">
+    <div class="nav-label">Operations</div>
+    <button id="nav-overview" class="active" onclick="showTab('overview')"><span>Overview &amp; Analytics</span></button>
+    <button id="nav-escalations" onclick="showTab('escalations')"><span>Escalations</span><span id="badge-esc" class="nav-badge"></span></button>
+    <button id="nav-requests" onclick="showTab('requests')"><span>Returns &amp; Refunds</span><span id="badge-ref" class="nav-badge"></span></button>
+    <button id="nav-orders" onclick="showTab('orders')"><span>Orders</span></button>
+    <button id="nav-customers" onclick="showTab('customers')"><span>Customers</span></button>
+    <div class="nav-label">Governance</div>
+    <button id="nav-audit" onclick="showTab('audit')"><span>Audit Logs</span></button>
+  </nav>
+
+  <main>
+    <div id="msg" class="banner" role="status">Enter your staff token above and click Connect to load the Operations Desk.</div>
+
+    <!-- 1. Overview & Analytics -->
+    <section id="sec-overview" class="module">
+      <div class="page-head">
+        <h1>Operations Overview</h1>
+        <span class="muted" id="overviewSub">Live store &amp; AI support metrics</span>
+      </div>
+      <div id="kpiGrid" class="kpi-grid"></div>
+      <div class="analytics-grid">
+        <div class="panel"><h3>Orders by Status</h3><div id="tblOrderStatus"></div></div>
+        <div class="panel"><h3>Support Requests by Type</h3><div id="tblReqKind"></div></div>
+        <div class="panel"><h3>Top Issue Reasons</h3><div id="tblReqReason"></div></div>
+      </div>
+    </section>
+
+    <!-- 2. Escalations -->
+    <section id="sec-escalations" class="module hidden">
+      <div class="page-head">
+        <h1>Escalation Queue</h1>
+      </div>
+      <div class="toolbar">
+        <div class="seg" role="group" aria-label="Escalation status filter">
+          <button id="esc-open" class="active" onclick="setEscStatus('open')">Open</button>
+          <button id="esc-closed" onclick="setEscStatus('closed')">Closed</button>
+          <button id="esc-all" onclick="setEscStatus('all')">All</button>
+        </div>
+        <input id="escSearch" class="field" placeholder="Search customer, order #, product, or summary&hellip;" aria-label="Search escalations">
+        <button onclick="loadEscalations()">Search</button>
+      </div>
+      <div class="work">
+        <div id="list" class="panel" style="padding:0;overflow:hidden"></div>
+        <div id="detail" class="panel hidden"></div>
+      </div>
+    </section>
+
+    <!-- 3. Returns & Refunds -->
+    <section id="sec-requests" class="module hidden">
+      <div class="page-head">
+        <h1>Returns, Cancellations &amp; Refunds</h1>
+      </div>
+      <div class="toolbar">
+        <select id="reqStatus" class="field" aria-label="Filter by request status" onchange="loadRequests()">
+          <option value="">All statuses</option>
+          <option value="needs_human">Needs Human Review</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+        </select>
+        <select id="reqKind" class="field" aria-label="Filter by request type" onchange="loadRequests()">
+          <option value="">All types</option>
+          <option value="return">Return</option>
+          <option value="cancel">Cancel</option>
+          <option value="replacement">Replacement</option>
+          <option value="warranty">Warranty</option>
+        </select>
+        <input id="reqSearch" class="field" placeholder="Search order #, product, or customer&hellip;" aria-label="Search requests">
+        <button onclick="loadRequests()">Search</button>
+      </div>
+      <div class="panel table-wrap" id="reqTable"></div>
+    </section>
+
+    <!-- 4. Orders -->
+    <section id="sec-orders" class="module hidden">
+      <div class="page-head">
+        <h1>Order Management</h1>
+      </div>
+      <div class="toolbar">
+        <select id="ordStatus" class="field" aria-label="Filter by order status" onchange="loadOrders()">
+          <option value="">All order statuses</option>
+          <option value="processing">Processing</option>
+          <option value="shipped">Shipped</option>
+          <option value="delivered">Delivered</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+        <input id="ordSearch" class="field" placeholder="Search order #, tracking, product, or customer&hellip;" aria-label="Search orders">
+        <button onclick="loadOrders()">Search</button>
+      </div>
+      <div class="panel table-wrap" id="ordTable"></div>
+    </section>
+
+    <!-- 5. Customers -->
+    <section id="sec-customers" class="module hidden">
+      <div class="page-head">
+        <h1>Customer Directory</h1>
+      </div>
+      <div class="toolbar">
+        <input id="custSearch" class="field" placeholder="Search customer name, phone, or ID&hellip;" aria-label="Search customers">
+        <button onclick="loadCustomers()">Search</button>
+      </div>
+      <div class="work">
+        <div class="panel table-wrap" id="custTable"></div>
+        <div id="custDetail" class="panel hidden"></div>
+      </div>
+    </section>
+
+    <!-- 6. Audit Logs -->
+    <section id="sec-audit" class="module hidden">
+      <div class="page-head">
+        <h1>Audit Logs</h1>
+      </div>
+      <div class="toolbar">
+        <select id="auditAction" class="field" aria-label="Filter by audit action" onchange="loadAudit()">
+          <option value="">All actions</option>
+          <option value="otp_passed">OTP Passed</option>
+          <option value="otp_failed">OTP Failed</option>
+          <option value="request_proposed">Request Proposed</option>
+          <option value="request_approved">Request Approved</option>
+          <option value="request_needs_human">Request Needs Human</option>
+          <option value="escalated">Escalated</option>
+          <option value="approved">Staff Approved</option>
+          <option value="rejected">Staff Rejected</option>
+          <option value="closed">Staff Closed</option>
+          <option value="refund_processed">Refund Processed</option>
+        </select>
+        <input id="auditSearch" class="field" placeholder="Search action, session, or detail&hellip;" aria-label="Search audit logs">
+        <button onclick="loadAudit()">Search</button>
+      </div>
+      <div class="panel table-wrap" id="auditTable"></div>
+    </section>
+  </main>
+</div>
+
 <script>
 const $ = id => document.getElementById(id);
-function make(parent, tag, cls, text) { const d = document.createElement(tag); d.className = cls; if (text !== undefined) d.textContent = text; parent.appendChild(d); return d; }
-function say(text, bad) { $('msg').textContent = text; $('msg').className = bad ? 'error' : ''; }
+let currentTab = 'overview';
+let escStatus = 'open';
+let staffInfo = null;
+
+function make(parent, tag, cls, text) {
+  const d = document.createElement(tag);
+  if (cls) d.className = cls;
+  if (text !== undefined && text !== null) d.textContent = text;
+  parent.appendChild(d);
+  return d;
+}
+
+function say(text, kind = '') {
+  const el = $('msg');
+  el.textContent = text;
+  el.className = 'banner' + (kind ? ' ' + kind : '');
+  el.classList[text ? 'remove' : 'add']('hidden');
+}
+
+const rupees = p => (p || p === 0) ? '\u20b9' + (Number(p) / 100).toLocaleString('en-IN') : '';
+const words = v => String(v || '').replace(/_/g, ' ');
+const shortTime = iso => iso ? String(iso).replace('T', ' ').slice(0, 19) : '';
+
+function can(perm) {
+  return Boolean(staffInfo && Array.isArray(staffInfo.permissions) && staffInfo.permissions.includes(perm));
+}
+
 async function call(path, body) {
-  const r = await fetch(path, {method: body ? 'POST' : 'GET', headers: {'X-Admin-Token': $('t').value, 'Content-Type': 'application/json'}, body: body && JSON.stringify(body)});
-  if (!r.ok) throw new Error(r.status === 401 ? 'That token was not accepted.' : r.status === 429 ? 'Too many requests. Wait a minute.' : 'Request failed (' + r.status + ').');
+  const r = await fetch(path, {
+    method: body ? 'POST' : 'GET',
+    headers: {'X-Admin-Token': $('t').value, 'Content-Type': 'application/json'},
+    body: body && JSON.stringify(body),
+  });
+  if (!r.ok) {
+    throw new Error(
+      r.status === 401 ? 'Token not accepted. Check your staff access token.' :
+      r.status === 403 ? 'Your staff role does not have permission for that action.' :
+      r.status === 429 ? 'Too many requests. Wait a minute.' :
+      'Request failed (' + r.status + ').'
+    );
+  }
   return r.json();
 }
-// Type, item, reason and value come from the summary text; anything else is shown as written.
-function read(e) {
-  const m = e.request_id && e.summary.match(/^(\w+) of (.+), reason (\w+), rule (\w+), Rs ([\d.]+)\.$/);
-  if (m) return {type: m[1], title: m[2], reason: m[3].replace(/_/g, ' '), rule: m[4].replace(/_/g, ' '), value: +m[5]};
-  return {type: e.request_id ? 'request' : 'message', title: e.summary, reason: '', value: 0};
+
+function showTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.module').forEach(s => s.classList.add('hidden'));
+  document.querySelectorAll('nav.sidebar button').forEach(b => b.classList.remove('active'));
+  $('sec-' + tab).classList.remove('hidden');
+  $('nav-' + tab).classList.add('active');
+  if (staffInfo) refreshCurrent();
 }
-const money = v => v ? '₹' + v.toLocaleString('en-IN') : '';
-function open_(e, row) {
-  document.querySelectorAll('.item').forEach(b => b.setAttribute('aria-pressed', b === row));
-  const box = $('detail'), d = read(e); box.textContent = ''; box.className = 'panel';
-  make(box, 'h2', '', d.title);
-  if (d.reason) make(box, 'p', '', `${d.type}: ${d.reason} (${d.rule}) ${money(d.value)}`);
-  const note = make(box, 'textarea', ''); note.maxLength = 500; note.placeholder = 'Note (required)'; note.setAttribute('aria-label', 'Note');
-  const actions = make(box, 'div', 'row');
-  for (const [label, approve] of e.request_id ? [['Approve', true], ['Reject', false]] : [['Close', false]]) {
-    const b = make(actions, 'button', label === 'Reject' ? '' : 'primary', label);
-    b.onclick = async () => {
-      if (!note.value.trim()) return say('Add a note first.', true);
-      actions.querySelectorAll('button').forEach(x => x.disabled = true);
-      try { const r = await call('/admin/escalations/' + e.id, {approve, note: note.value}); await load(); if (r.error) say('Could not apply: ' + r.error.replace(/_/g, ' '), true); }
-      catch (err) { say(err.message, true); actions.querySelectorAll('button').forEach(x => x.disabled = false); }
-    };
+
+async function refreshCurrent() {
+  if (!staffInfo) return;
+  if (currentTab === 'overview') await loadOverview();
+  else if (currentTab === 'escalations') await loadEscalations();
+  else if (currentTab === 'requests') await loadRequests();
+  else if (currentTab === 'orders') await loadOrders();
+  else if (currentTab === 'customers') await loadCustomers();
+  else if (currentTab === 'audit') await loadAudit();
+}
+
+async function connect() {
+  if (!$('t').value.trim()) {
+    say('Enter a valid staff token first.', 'error');
+    return;
+  }
+  say('Connecting to Operations Desk\u2026');
+  try {
+    staffInfo = await call('/admin/me');
+    const rb = $('roleBadge');
+    rb.textContent = 'Role: ' + staffInfo.role;
+    rb.classList.remove('hidden');
+    $('refreshBtn').classList.remove('hidden');
+    say('Connected as ' + staffInfo.role.toUpperCase() + '.', 'ok');
+    await Promise.all([loadOverview(), loadEscalations()]);
+    if (currentTab !== 'overview' && currentTab !== 'escalations') {
+      await refreshCurrent();
+    }
+  } catch (err) {
+    staffInfo = null;
+    $('roleBadge').classList.add('hidden');
+    $('refreshBtn').classList.add('hidden');
+    say(err.message, 'error');
   }
 }
-async function load() {
-  say('Loading…');
-  for (const id of ['stats', 'list', 'detail']) $(id).textContent = '';
-  $('list').className = $('detail').className = 'panel hidden';
-  try {
-    const rows = await call('/admin/escalations');
-    const need = rows.filter(e => e.request_id).length;
-    for (const [n, label] of [[rows.length, 'Open'], [need, 'Need a decision'], [rows.length - need, 'Messages to close'], [money(rows.reduce((s, e) => s + read(e).value, 0)) || '₹0', 'Item value in review']]) {
-      const s = make($('stats'), 'div', 'stat'); make(s, 'b', '', n); make(s, 'span', '', label);
-    }
-    say(rows.length ? '' : 'Nothing is waiting. New escalations appear after you press Load.');
-    if (!rows.length) return;
-    $('list').className = 'panel';
-    for (const e of rows) {
-      const d = read(e), row = make($('list'), 'button', 'item');
-      make(make(row, 'span', ''), 'span', 'badge ' + d.type, d.type);
-      make(row, 'strong', '', d.title); make(row, 'span', '', d.reason); make(row, 'span', '', money(d.value));
-      row.onclick = () => open_(e, row);
-    }
-    open_(rows[0], $('list').firstChild);
-  } catch (err) { say(err.message, true); }
+
+function renderMiniTable(containerId, headers, rows) {
+  const box = $(containerId);
+  box.textContent = '';
+  if (!rows.length) {
+    make(box, 'p', 'muted', 'No records yet.');
+    return;
+  }
+  const tbl = make(box, 'table', '');
+  const thead = make(tbl, 'thead', '');
+  const hr = make(thead, 'tr', '');
+  headers.forEach(h => make(hr, 'th', '', h));
+  const tbody = make(tbl, 'tbody', '');
+  rows.forEach(r => {
+    const tr = make(tbody, 'tr', '');
+    r.forEach(cell => make(tr, 'td', '', cell));
+  });
 }
-$('load').onclick = load;
-$('t').onkeydown = e => { if (e.key === 'Enter') load(); };
-</script></body></html>
+
+async function loadOverview() {
+  const data = await call('/admin/overview');
+  $('badge-esc').textContent = data.escalations.open ? String(data.escalations.open) : '';
+  $('badge-ref').textContent = data.refunds.pending_count ? String(data.refunds.pending_count) : '';
+  const grid = $('kpiGrid');
+  grid.textContent = '';
+  const cards = [
+    [String(data.orders.total), 'Total Orders', 'Active value ' + rupees(data.orders.revenue_paise)],
+    [String(data.escalations.open), 'Open Escalations', `${data.escalations.pending_approvals} approvals \u00b7 ${data.escalations.general_open} messages`],
+    [rupees(data.escalations.value_in_review_paise), 'Value in Review', 'High-value & warranty items'],
+    [String(data.refunds.pending_count), 'Pending Refunds', rupees(data.refunds.pending_paise) + ' awaiting payout'],
+    [data.resolution_rate + '%', 'Resolution Rate', `${data.requests.approved} approved \u00b7 ${data.requests.rejected} rejected`],
+    [String(data.customers_count), 'Registered Customers', 'Verified store accounts'],
+  ];
+  cards.forEach(([val, label, sub]) => {
+    const s = make(grid, 'div', 'stat');
+    make(s, 'span', '', label);
+    make(s, 'b', '', val);
+    make(s, 'small', '', sub);
+  });
+
+  const orderRows = Object.entries(data.orders.by_status || {}).map(([st, n]) => [words(st), String(n)]);
+  renderMiniTable('tblOrderStatus', ['Status', 'Orders'], orderRows);
+  renderMiniTable('tblReqKind', ['Type', 'Count'], (data.requests.by_kind || []).map(x => [words(x.kind), String(x.count)]));
+  renderMiniTable('tblReqReason', ['Reason', 'Count'], (data.requests.by_reason || []).map(x => [words(x.reason), String(x.count)]));
+}
+
+function setEscStatus(st) {
+  escStatus = st;
+  ['open', 'closed', 'all'].forEach(k => $('esc-' + k).classList[k === st ? 'add' : 'remove']('active'));
+  loadEscalations();
+}
+
+function openEscalation(e, row) {
+  document.querySelectorAll('.esc-row').forEach(b => b.setAttribute('aria-pressed', b === row));
+  const box = $('detail');
+  box.textContent = '';
+  box.classList.remove('hidden');
+  make(box, 'h2', '', e.product ? `${words(e.kind)} \u2014 ${e.product}` : 'Customer Escalation');
+  const kv = make(box, 'div', 'detail-kv');
+  const pairs = [
+    ['Case ID', e.id],
+    ['Status', words(e.status || 'open')],
+    ['Type', words(e.kind || 'message')],
+    ['Customer', e.customer_name ? `${e.customer_name} (${e.customer_phone})` : 'Unverified caller'],
+    ['Order', e.order_number || 'None'],
+    ['Reason', e.reason ? words(e.reason) : 'General inquiry'],
+    ['Item Value', e.price_paise ? rupees(e.price_paise) : 'N/A'],
+    ['Created', shortTime(e.created_at)],
+  ];
+  pairs.forEach(([k, v]) => {
+    make(kv, 'span', 'k', k);
+    make(kv, 'span', '', v);
+  });
+  make(box, 'p', 'muted', e.summary);
+
+  if ((e.status || 'open') === 'open') {
+    const canAct = e.request_id ? can('decide_requests') : can('close_messages');
+    if (!canAct) {
+      make(box, 'p', 'banner error', 'Your role can view this case, but approval requires a Manager or Admin token.');
+      return;
+    }
+    const note = make(box, 'textarea', '');
+    note.maxLength = 500;
+    note.placeholder = 'Resolution note (required, max 500 chars)';
+    note.setAttribute('aria-label', 'Resolution note');
+    const actions = make(box, 'div', 'row');
+    const buttons = e.request_id ? [['Approve Request', true, 'primary'], ['Reject Request', false, 'danger']] : [['Close Case', false, 'primary']];
+    buttons.forEach(([label, approve, cls]) => {
+      const b = make(actions, 'button', cls, label);
+      b.onclick = async () => {
+        if (!note.value.trim()) {
+          say('Add a resolution note before submitting.', 'error');
+          return;
+        }
+        actions.querySelectorAll('button').forEach(x => x.disabled = true);
+        try {
+          const r = await call('/admin/escalations/' + e.id, {approve, note: note.value});
+          if (r.error) {
+            say('Could not apply decision: ' + words(r.error), 'error');
+          } else {
+            say('Escalation updated successfully.', 'ok');
+          }
+          await Promise.all([loadEscalations(), loadOverview()]);
+        } catch (err) {
+          say(err.message, 'error');
+          actions.querySelectorAll('button').forEach(x => x.disabled = false);
+        }
+      };
+    });
+  } else if (e.note) {
+    make(box, 'div', 'banner ok', 'Staff note: ' + e.note);
+  }
+}
+
+async function loadEscalations() {
+  const q = ($('escSearch').value || '').trim();
+  const params = new URLSearchParams({status: escStatus});
+  if (q) params.set('q', q);
+  const rows = await call('/admin/escalations?' + params.toString());
+  if (escStatus === 'open' && !q) {
+    $('badge-esc').textContent = rows.length ? String(rows.length) : '';
+  }
+  const list = $('list');
+  const detail = $('detail');
+  list.textContent = '';
+  detail.textContent = '';
+  detail.classList.add('hidden');
+  if (!rows.length) {
+    make(list, 'p', 'muted', 'No escalations match this filter.').style.padding = '16px';
+    return;
+  }
+  rows.forEach(e => {
+    const row = make(list, 'button', 'esc-row');
+    const type = e.kind || (e.request_id ? 'request' : 'message');
+    const badgeCell = make(row, 'span', '');
+    make(badgeCell, 'span', 'badge ' + type, words(type));
+    const mainCell = make(row, 'span', '');
+    make(mainCell, 'span', 'esc-title', e.product ? `${e.product}${e.order_number ? ' (' + e.order_number + ')' : ''}` : e.summary);
+    const sub = [e.customer_name, e.reason ? words(e.reason) : null, shortTime(e.created_at)].filter(Boolean).join(' \u00b7 ');
+    make(mainCell, 'span', 'esc-sub', sub);
+    make(row, 'span', 'esc-val', e.price_paise ? rupees(e.price_paise) : '');
+    row.onclick = () => openEscalation(e, row);
+  });
+  openEscalation(rows[0], list.firstChild);
+}
+
+async function loadRequests() {
+  const params = new URLSearchParams();
+  if ($('reqStatus').value) params.set('status', $('reqStatus').value);
+  if ($('reqKind').value) params.set('kind', $('reqKind').value);
+  if ($('reqSearch').value.trim()) params.set('q', $('reqSearch').value.trim());
+  const rows = await call('/admin/requests?' + params.toString());
+  const box = $('reqTable');
+  box.textContent = '';
+  if (!rows.length) {
+    make(box, 'p', 'muted', 'No return, cancellation, or warranty requests found.');
+    return;
+  }
+  const tbl = make(box, 'table', '');
+  const hr = make(make(tbl, 'thead', ''), 'tr', '');
+  ['Order', 'Product', 'Customer', 'Type / Reason', 'Status', 'Refund', 'Action'].forEach(h => make(hr, 'th', '', h));
+  const tbody = make(tbl, 'tbody', '');
+  rows.forEach(r => {
+    const tr = make(tbody, 'tr', '');
+    make(tr, 'td', 'mono', r.order_number);
+    make(tr, 'td', '', r.product);
+    make(tr, 'td', '', `${r.customer_name} (${r.customer_phone})`);
+    make(tr, 'td', '', `${words(r.kind)} \u00b7 ${words(r.reason)}`);
+    const stTd = make(tr, 'td', '');
+    make(stTd, 'span', 'badge ' + r.status, words(r.status));
+    const refTd = make(tr, 'td', '');
+    if (r.refund_id) {
+      make(refTd, 'span', 'badge ' + r.refund_status, `${words(r.refund_status)} ${rupees(r.refund_paise)}`);
+    } else {
+      make(refTd, 'span', 'muted', 'None');
+    }
+    const actTd = make(tr, 'td', '');
+    if (r.refund_id && r.refund_status === 'pending' && can('process_refunds')) {
+      const btn = make(actTd, 'button', 'sm primary', 'Mark Processed');
+      btn.onclick = async () => {
+        btn.disabled = true;
+        try {
+          const out = await call('/admin/refunds/' + r.refund_id + '/process', {note: 'Processed via Operations Desk'});
+          if (out.error) say('Refund update failed: ' + words(out.error), 'error');
+          else say('Refund marked as processed.', 'ok');
+          await Promise.all([loadRequests(), loadOverview()]);
+        } catch (err) {
+          say(err.message, 'error');
+          btn.disabled = false;
+        }
+      };
+    }
+  });
+}
+
+async function loadOrders() {
+  const params = new URLSearchParams();
+  if ($('ordStatus').value) params.set('status', $('ordStatus').value);
+  if ($('ordSearch').value.trim()) params.set('q', $('ordSearch').value.trim());
+  const rows = await call('/admin/orders?' + params.toString());
+  const box = $('ordTable');
+  box.textContent = '';
+  if (!rows.length) {
+    make(box, 'p', 'muted', 'No orders matched your filter.');
+    return;
+  }
+  const tbl = make(box, 'table', '');
+  const hr = make(make(tbl, 'thead', ''), 'tr', '');
+  ['Order #', 'Customer', 'Product', 'Amount', 'Status', 'Shipment / Dates', 'Support'].forEach(h => make(hr, 'th', '', h));
+  const tbody = make(tbl, 'tbody', '');
+  rows.forEach(o => {
+    const tr = make(tbody, 'tr', '');
+    make(tr, 'td', 'mono', o.order_number);
+    make(tr, 'td', '', `${o.customer_name} (${o.customer_phone})`);
+    make(tr, 'td', '', o.product);
+    make(tr, 'td', '', rupees(o.price_paise));
+    make(make(tr, 'td', ''), 'span', 'badge ' + o.status, words(o.status));
+    const ship = o.tracking_no ? `${o.carrier} ${o.tracking_no} (ETA ${o.eta})` :
+                 o.delivered_at ? `Delivered ${o.delivered_at}` : `Placed ${o.placed_at}`;
+    make(tr, 'td', 'muted', ship);
+    const supTd = make(tr, 'td', '');
+    if (o.active_request) {
+      const [k, st] = o.active_request.split(':');
+      make(supTd, 'span', 'badge ' + st, `${words(k)}: ${words(st)}`);
+    } else {
+      make(supTd, 'span', 'muted', '\u2014');
+    }
+  });
+}
+
+function showCustomerDetail(c) {
+  const box = $('custDetail');
+  box.textContent = '';
+  box.classList.remove('hidden');
+  make(box, 'h2', '', c.name);
+  const kv = make(box, 'div', 'detail-kv');
+  [['Customer ID', c.id], ['Phone', c.phone], ['Orders', String(c.order_count)], ['Total Spend', rupees(c.total_spent_paise)]].forEach(([k, v]) => {
+    make(kv, 'span', 'k', k);
+    make(kv, 'span', '', v);
+  });
+  make(box, 'h3', '', 'Order History');
+  if (!c.orders || !c.orders.length) {
+    make(box, 'p', 'muted', 'No orders on file.');
+    return;
+  }
+  c.orders.forEach(o => {
+    const row = make(box, 'div', 'detail-kv');
+    make(row, 'span', 'k', o.order_number);
+    make(row, 'span', '', `${o.product} \u00b7 ${rupees(o.price_paise)} \u00b7 ${words(o.status)} (${o.placed_at})`);
+  });
+}
+
+async function loadCustomers() {
+  const params = new URLSearchParams();
+  if ($('custSearch').value.trim()) params.set('q', $('custSearch').value.trim());
+  const rows = await call('/admin/customers?' + params.toString());
+  const box = $('custTable');
+  const detail = $('custDetail');
+  box.textContent = '';
+  detail.textContent = '';
+  detail.classList.add('hidden');
+  if (!rows.length) {
+    make(box, 'p', 'muted', 'No customers matched your search.');
+    return;
+  }
+  const tbl = make(box, 'table', '');
+  const hr = make(make(tbl, 'thead', ''), 'tr', '');
+  ['ID', 'Name', 'Phone', 'Orders', 'Total Spent', 'Requests', ''].forEach(h => make(hr, 'th', '', h));
+  const tbody = make(tbl, 'tbody', '');
+  rows.forEach(c => {
+    const tr = make(tbody, 'tr', '');
+    make(tr, 'td', 'mono', c.id);
+    make(tr, 'td', '', c.name);
+    make(tr, 'td', 'mono', c.phone);
+    make(tr, 'td', '', String(c.order_count));
+    make(tr, 'td', '', rupees(c.total_spent_paise));
+    make(tr, 'td', '', String(c.request_count));
+    const btn = make(make(tr, 'td', ''), 'button', 'sm', 'Inspect');
+    btn.onclick = () => showCustomerDetail(c);
+  });
+  showCustomerDetail(rows[0]);
+}
+
+async function loadAudit() {
+  const params = new URLSearchParams();
+  if ($('auditAction').value) params.set('action', $('auditAction').value);
+  if ($('auditSearch').value.trim()) params.set('q', $('auditSearch').value.trim());
+  const rows = await call('/admin/audit-logs?' + params.toString());
+  const box = $('auditTable');
+  box.textContent = '';
+  if (!rows.length) {
+    make(box, 'p', 'muted', 'No audit log entries match your filter.');
+    return;
+  }
+  const tbl = make(box, 'table', '');
+  const hr = make(make(tbl, 'thead', ''), 'tr', '');
+  ['Timestamp (UTC)', 'Actor / Session', 'Action', 'Detail'].forEach(h => make(hr, 'th', '', h));
+  const tbody = make(tbl, 'tbody', '');
+  rows.forEach(a => {
+    const tr = make(tbody, 'tr', '');
+    make(tr, 'td', 'mono', shortTime(a.created_at));
+    make(tr, 'td', 'mono', a.session_id.length > 16 ? a.session_id.slice(0, 12) + '\u2026' : a.session_id);
+    make(make(tr, 'td', ''), 'span', 'badge', words(a.action));
+    make(tr, 'td', '', a.detail || '\u2014');
+  });
+}
+
+$('load').onclick = connect;
+$('t').onkeydown = e => { if (e.key === 'Enter') connect(); };
+$('escSearch').onkeydown = e => { if (e.key === 'Enter') loadEscalations(); };
+$('reqSearch').onkeydown = e => { if (e.key === 'Enter') loadRequests(); };
+$('ordSearch').onkeydown = e => { if (e.key === 'Enter') loadOrders(); };
+$('custSearch').onkeydown = e => { if (e.key === 'Enter') loadCustomers(); };
+$('auditSearch').onkeydown = e => { if (e.key === 'Enter') loadAudit(); };
+</script>
+</body>
+</html>

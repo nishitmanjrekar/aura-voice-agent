@@ -103,16 +103,43 @@ def end(body: Strict, request: Request):
     return {"transcript": transcript, "structured_summary": generate_call_summary(transcript)}
 
 
+STAFF_MANAGER_TOKEN = os.getenv("STAFF_MANAGER_TOKEN", "")
+STAFF_AGENT_TOKEN = os.getenv("STAFF_AGENT_TOKEN", "")
+
+ROLE_PERMISSIONS = {
+    "admin": ["view_all", "close_messages", "decide_requests", "process_refunds"],
+    "manager": ["view_all", "close_messages", "decide_requests", "process_refunds"],
+    "agent": ["view_all", "close_messages"],
+}
+
+
 class Decision(BaseModel):
     model_config = ConfigDict(extra="forbid")
     approve: bool
     note: str = Field(min_length=1, max_length=500)
 
 
-def staff(request, token):
+class RefundAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    note: str = Field(default="", max_length=300)
+
+
+def staff(request: Request, token: str, allowed_roles=None) -> str:
     limit("admin", request)
-    if len(ADMIN_TOKEN) < 16 or not hmac.compare_digest(token.encode(), ADMIN_TOKEN.encode()):
+    candidates = [
+        ("admin", ADMIN_TOKEN or os.getenv("ADMIN_TOKEN", "")),
+        ("manager", STAFF_MANAGER_TOKEN or os.getenv("STAFF_MANAGER_TOKEN", "")),
+        ("agent", STAFF_AGENT_TOKEN or os.getenv("STAFF_AGENT_TOKEN", "")),
+    ]
+    matched_role = None
+    for role, configured in candidates:
+        if len(configured) >= 16 and hmac.compare_digest(token.encode(), configured.encode()):
+            matched_role = role
+    if not matched_role:
         raise HTTPException(401, "unauthorized")
+    if allowed_roles and matched_role not in allowed_roles:
+        raise HTTPException(403, "forbidden_for_role")
+    return matched_role
 
 
 @app.get("/admin")
@@ -120,13 +147,58 @@ def admin_page():
     return FileResponse(Path(__file__).parent / "static" / "admin.html")
 
 
-@app.get("/admin/escalations")
-def escalations(request: Request, x_admin_token: str = Header("")):
+@app.get("/admin/me")
+def admin_me(request: Request, x_admin_token: str = Header("")):
+    role = staff(request, x_admin_token)
+    return {"role": role, "permissions": ROLE_PERMISSIONS[role]}
+
+
+@app.get("/admin/overview")
+def admin_overview(request: Request, x_admin_token: str = Header("")):
     staff(request, x_admin_token)
-    return support.escalations()
+    return support.admin_overview()
+
+
+@app.get("/admin/escalations")
+def escalations(request: Request, status: str = "open", q: str = "", x_admin_token: str = Header("")):
+    staff(request, x_admin_token)
+    return support.escalations(status=status, q=q)
 
 
 @app.post("/admin/escalations/{escalation_id}")
 def decide(escalation_id: str, body: Decision, request: Request, x_admin_token: str = Header("")):
+    role = staff(request, x_admin_token)
+    info = support.escalation_info(escalation_id)
+    if info and info.get("request_id") and role not in ("admin", "manager"):
+        raise HTTPException(403, "forbidden_for_role")
+    return support.decide(escalation_id, body.approve, body.note, actor=f"staff:{role}")
+
+
+@app.get("/admin/requests")
+def admin_requests(request: Request, status: str = "", kind: str = "", q: str = "", x_admin_token: str = Header("")):
     staff(request, x_admin_token)
-    return support.decide(escalation_id, body.approve, body.note)
+    return support.admin_requests(status=status, kind=kind, q=q)
+
+
+@app.post("/admin/refunds/{refund_id}/process")
+def admin_process_refund(refund_id: str, body: RefundAction, request: Request, x_admin_token: str = Header("")):
+    role = staff(request, x_admin_token, allowed_roles={"admin", "manager"})
+    return support.process_refund(refund_id, body.note, actor=f"staff:{role}")
+
+
+@app.get("/admin/orders")
+def admin_orders(request: Request, status: str = "", q: str = "", x_admin_token: str = Header("")):
+    staff(request, x_admin_token)
+    return support.admin_orders(status=status, q=q)
+
+
+@app.get("/admin/customers")
+def admin_customers(request: Request, q: str = "", x_admin_token: str = Header("")):
+    staff(request, x_admin_token)
+    return support.admin_customers(q=q)
+
+
+@app.get("/admin/audit-logs")
+def admin_audit_logs(request: Request, action: str = "", q: str = "", x_admin_token: str = Header("")):
+    staff(request, x_admin_token)
+    return support.admin_audit_logs(action=action, q=q)

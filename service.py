@@ -196,14 +196,35 @@ class Support:
     def catalog(self, query="", category="", max_price=""):
         return self._locked(self.tools.search_products, "", query, category, max_price)
 
-    def escalations(self):
-        return self._locked(self.tools.open_escalations)
+    def escalations(self, status="open", q=""):
+        return self._locked(self.tools.open_escalations, status, q)
 
-    def decide(self, escalation_id, approve, note):
+    def escalation_info(self, escalation_id):
+        return self._locked(self.tools.get_escalation, escalation_id)
+
+    def decide(self, escalation_id, approve, note, actor="staff"):
         try:
-            return self._locked(self.tools.decide, escalation_id, approve, note)
+            return self._locked(self.tools.decide, escalation_id, approve, note, actor)
         except self.db.integrity_error:
             return {"error": "cannot_apply"}
+
+    def admin_overview(self):
+        return self._locked(self.tools.admin_overview)
+
+    def admin_customers(self, q=""):
+        return self._locked(self.tools.admin_customers, q)
+
+    def admin_orders(self, status="", q=""):
+        return self._locked(self.tools.admin_orders, status, q)
+
+    def admin_requests(self, status="", kind="", q=""):
+        return self._locked(self.tools.admin_requests, status, kind, q)
+
+    def process_refund(self, refund_id, note="", actor="staff"):
+        return self._locked(self.tools.process_refund, refund_id, note, actor)
+
+    def admin_audit_logs(self, action="", q="", limit=100):
+        return self._locked(self.tools.admin_audit_logs, action, q, limit)
 
     def transcript(self, sid):
         return [{"speaker": "Customer" if m["role"] == "user" else "Aria", "text": m["text"]}
