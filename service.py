@@ -33,11 +33,19 @@ NEXT_STEP = ("Staff approval is needed, so create the request: call propose_requ
              " option first if there are several). Do not call escalate instead.")
 BUSY_REPLY = ("The assistant is temporarily unavailable because it reached its request limit."
               " Please try again in a minute. Anything already on screen is kept.")
+UNAVAILABLE_REPLY = ("The AI service is temporarily experiencing high demand."
+                     " Please try again in a moment. Anything already on screen is kept.")
 SHOWN = {"products", "items", "requests", "escalated", "request_id"}  # what the page renders
 
 
 def rate_limited(error):
     return getattr(error, "code", None) == 429 or "RESOURCE_EXHAUSTED" in str(error)
+
+
+def service_unavailable(error):
+    code = getattr(error, "code", None)
+    msg = str(error)
+    return code in (502, 503, 504) or "UNAVAILABLE" in msg or "Service Unavailable" in msg
 
 
 class SessionError(Exception):
@@ -143,16 +151,30 @@ class Support:
             return out
 
         limited = False
+        unavailable = False
+        failed = False
         try:
             reply = self.llm(history, text, run_tool)
         except Exception as error:
-            log.exception("model turn failed")
+            failed = True
+            log.exception("model turn failed (%s)", type(error).__name__)
             limited = rate_limited(error)
-            reply = BUSY_REPLY if limited else (
-                "I couldn't finish that. Please check the cards or try again.")
-        new = [{"role": "user", "text": text}, {"role": "model", "text": reply}]
-        self._locked(self._append, sid, new)
-        return {"reply": reply, "cards": cards, **({"rate_limited": True} if limited else {})}
+            unavailable = not limited and service_unavailable(error)
+            if limited:
+                reply = BUSY_REPLY
+            elif unavailable:
+                reply = UNAVAILABLE_REPLY
+            else:
+                reply = "I couldn't finish that. Please check the cards or try again."
+        if not failed:
+            new = [{"role": "user", "text": text}, {"role": "model", "text": reply}]
+            self._locked(self._append, sid, new)
+        return {
+            "reply": reply,
+            "cards": cards,
+            **({"rate_limited": True} if limited else {}),
+            **({"unavailable": True} if unavailable else {}),
+        }
 
     def _append(self, sid, new):
         for _ in range(5):  # compare-and-set, safe across processes too

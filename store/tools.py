@@ -57,14 +57,26 @@ class OrderTools:
         row = self.db.one("SELECT customer_id FROM sessions WHERE id=?", sid)
         return row["customer_id"] if row else None
 
-    def _item(self, sid, item_id):
-        """Returns the item only if it belongs to the verified customer."""
+    def _item_by_id(self, item_id):
+        """Internal lookup without session filter (used by staff decisions)."""
         return self.db.one(
             "SELECT i.id, i.price_paise, o.status, o.delivered_at, o.order_number, o.payment_method, i.sku, p.name,"
             " p.return_window_days, p.warranty_months FROM order_items i"
             " JOIN orders o ON o.order_number=i.order_number"
             " JOIN products p ON p.sku=i.sku"
-            " WHERE i.id=? AND o.customer_id=?", item_id, self._customer(sid))
+            " WHERE i.id=?", item_id)
+
+    def _item(self, sid, item_id):
+        """Returns the item only if it belongs to the verified customer."""
+        cid = self._customer(sid)
+        if not cid:
+            return None
+        return self.db.one(
+            "SELECT i.id, i.price_paise, o.status, o.delivered_at, o.order_number, o.payment_method, i.sku, p.name,"
+            " p.return_window_days, p.warranty_months FROM order_items i"
+            " JOIN orders o ON o.order_number=i.order_number"
+            " JOIN products p ON p.sku=i.sku"
+            " WHERE i.id=? AND o.customer_id=?", item_id, cid)
 
     # --- verification -------------------------------------------------
     def start_verification(self, sid, phone: str):
@@ -281,7 +293,8 @@ class OrderTools:
         req = self.db.one("SELECT r.* FROM service_requests r JOIN escalations e"
                           " ON e.request_id=r.id WHERE e.id=?", escalation_id)
         if req:
-            if approve and not self._fulfil(req, self._item(req["session_id"], req["item_id"])):
+            item = self._item_by_id(req["item_id"])
+            if approve and (not item or not self._fulfil(req, item)):
                 self.db.rollback()
                 return {"error": "cannot_apply"}
             self.db.run("UPDATE service_requests SET status=? WHERE id=?",

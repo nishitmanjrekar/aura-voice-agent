@@ -30,7 +30,18 @@ class DB:
             self.conn.execute("PRAGMA foreign_keys = ON")
 
     def ensure(self):
-        if self.postgres and self.conn.closed:
+        if not self.postgres:
+            return
+        if self.conn.closed:
+            self.__init__(self.url)
+            return
+        try:
+            self.conn.execute("SELECT 1")
+        except Exception:
+            try:
+                self.conn.close()
+            except Exception:
+                pass
             self.__init__(self.url)
 
     def run(self, sql, *args):
