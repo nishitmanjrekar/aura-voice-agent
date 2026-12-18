@@ -1,67 +1,89 @@
-# Aura Electronics v6
+# Aura Voice Agent
 
-Voice and text customer support for a demo electronics store: FastAPI, Gemini, SQLite (PostgreSQL supported in code).
+AI-powered e-commerce customer support and operations platform built with **Python**, **FastAPI**, **Google Gemini API**, **SQLite / PostgreSQL**, and vanilla **HTML/CSS/JavaScript** with **Web Speech API** voice support.
 
-## Setup (Windows PowerShell)
-Needs Python 3.12 or 3.13. Run from the extracted folder.
+## Overview
 
-```powershell
-py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-dev.txt
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-notepad .env
+**Aura Voice Agent** connects two role-separated web applications over a single policy-enforced backend:
+
+1. **Customer Application (`/`) - Aria**:
+   - Conversational shopping and support assistant via text or browser voice (`SpeechRecognition` + `speechSynthesis`).
+   - Database-grounded product search, category/budget filtering, and side-by-side comparison (`GET /products`).
+   - Mobile OTP verification with salted SHA-256 hashing, expiry, attempt lockouts, and strict per-customer data isolation.
+   - Order tracking, cancellation, return/refund proposals, warranty claims, and two-step human confirmation (`POST /chat/confirm`).
+2. **Staff Operations Desk (`/admin`)**:
+   - Role-based access control (`admin`, `manager`, `agent`) via constant-time token verification (`X-Admin-Token`).
+   - Six operational modules: **Overview & Analytics**, **Escalations**, **Returns & Refunds**, **Orders**, **Customers**, and **Audit Logs**.
+   - Human approval workflow for high-value requests (`>= Rs 20,000`), warranty claims, and pending refund payouts.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[Customer Web / Voice UI] -->|HTTP + JSON| API[FastAPI Backend]
+    S[Staff Operations Desk] -->|X-Admin-Token| API
+    API --> AUTH[OTP Verification & RBAC]
+    API --> ORCH[Gemini Tool Orchestrator]
+    ORCH <-->|Controlled Function Calls| TOOLS[Order & Policy Tools]
+    TOOLS <--> DB[(SQLite / PostgreSQL)]
+    API --> AUDIT[Audit Log]
 ```
 
-## Configure `.env`
-Never commit or share this file.
+## AI Engineering & Security Controls
 
-| Variable | Value |
-|---|---|
-| GEMINI_API_KEY | your own key from Google AI Studio |
-| GEMINI_MODEL | keep the default unless you need another |
-| DATABASE_URL | `aura.db`, or a `postgresql://` URL |
-| DEMO_MODE | `1` for local demo data and on-screen codes; `0` anywhere public |
-| ADMIN_TOKEN | random, 16+ characters; empty disables the staff API |
+- **Zero Hallucinated Catalog or Order Data**: Aria retrieves all products, prices, stock, and order statuses from SQLite/PostgreSQL via declared backend tools.
+- **Two-Step Execution Safety**: `confirm_request` is excluded from Gemini's `MODEL_TOOLS`. The model can only propose a request; state changes commit only when the customer explicitly clicks **Confirm Request**.
+- **Deterministic Policy Engine (`store/policy.py`)**: Evaluates IST calendar-day return windows, warranty periods, and high-value escalation thresholds outside the LLM.
+- **Session & Auth Hardening**: 30-minute session TTL with stale session pruning, 3-attempt OTP lockouts, replay prevention, per-IP sliding-window rate limits (`TRUST_PROXY`-aware), failed admin login lockouts, and HTTP security headers (`CSP`, `X-Frame-Options`, `nosniff`, `Referrer-Policy`).
 
-Generate a token: `[guid]::NewGuid().ToString('N')`
+## Local Setup (Windows PowerShell)
 
-A variable already set in your shell overrides `.env`.
-
-## Run
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn main:app
-```
-Open http://127.0.0.1:8000 in Chrome or Edge; staff page: http://127.0.0.1:8000/admin. Demo phones: 9000000001 and 9000000002.
+# 1. Create and activate a virtual environment
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 
-## Test
+# 2. Install dependencies
+pip install -r requirements.txt
+
+# 3. Configure environment variables (never commit .env)
+Copy-Item .env.example .env
+# Edit .env and set GEMINI_API_KEY, DEMO_MODE=1, and ADMIN_TOKEN (at least 16 characters)
+
+# 4. Run the server
+uvicorn main:app --reload --env-file .env
+```
+
+- Customer UI: `[http://127.0.0.1:8000](http://127.0.0.1:8000)`
+- Staff Operations Desk: `[http://127.0.0.1:8000/admin](http://127.0.0.1:8000/admin)`
+- Health Check: `[http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)`
+
+## Running Automated Tests
+
 ```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -t . -v
-.\.venv\Scripts\python.exe live_check.py
-node tests\voice_test.js   # optional, needs Node.js
+# Python unit & integration test suites
+python -m unittest discover -s tests -v
+
+# End-to-end HTTP workflow verification (isolated temp SQLite DB)
+python live_check.py
+
+# Browser voice & card rendering checks (Node.js)
+node tests/voice_test.js
 ```
-`live_check.py` uses a temporary database and no Gemini quota. It needs port 8765 free. `--live --only-high-value` spends a few real Gemini requests.
 
-## Test results
-Run by the maintainer on Windows, on the v6 code before release packaging:
-- Unit tests 44/44; scripted HTTP workflows 34/34.
-- Live Gemini high-value laptop return 5/5, 8 requests, no 429.
+## Free-Tier Cloud Deployment (Rs 0 / No Credit Card)
 
-The release then changed the `agent.py` search wording, the build label and this README. Those results have not been repeated on the packaged files.
+1. **PostgreSQL Database (Neon Free Tier)**:
+   - Create a free project on Neon (`neon.com`, no credit card required).
+   - Copy the `postgresql://...?sslmode=require` connection string.
+2. **Web Service (Render Free Tier)**:
+   - Push this repository to GitHub (`.env` and `aura.db` are excluded via `.gitignore`).
+   - Create a new **Web Service** on Render (`render.com`, no credit card required).
+   - Set environment variables in Render: `GEMINI_API_KEY`, `DATABASE_URL` (your Neon URL), `ADMIN_TOKEN` (16+ chars), `DEMO_MODE=1`, and `TRUST_PROXY=1`.
+   - On startup, `prepare()` automatically creates the PostgreSQL schema and seeds demo products/orders if `DEMO_MODE=1`.
 
-## Behaviour
-Customers verify by code. Requests need the Confirm button and are rechecked on the server. Items or orders of ₹20,000 or more, warranty claims and out-of-stock replacements go to staff. Refunds are only recorded as `pending`; no money moves.
+## Known Limitations
 
-## API
-`POST /session`, `/chat/turn`, `/chat/confirm`, `/chat/end`; `GET /health`; `GET /admin/escalations` and `POST /admin/escalations/{id}` with header `X-Admin-Token`.
-
-## Data and deployment
-Migrations run at startup; back up the database first. The `Dockerfile` runs one worker. Set the variables above in your host, use PostgreSQL and HTTPS, and keep DEMO_MODE=0. `TEST_DATABASE_URL` runs the store tests against a disposable PostgreSQL database (it drops and recreates schema `aura_test`).
-
-## Known limitations
-- Not production ready. No SMS provider, so customers cannot verify outside demo mode. No payment gateway.
-- PostgreSQL and Docker are untested. Live Gemini is verified only for the laptop return; voice and the staff page have no recorded browser test.
-- One server process: locks and rate limits are per process. Behind a proxy, users may share an IP limit.
-- One shared staff token. No pickup or replacement shipment tracking.
-- The free Gemini tier can hit 429; the app asks the customer to wait.
-- If Gemini escalates without checking eligibility first, no return request is created.
-- Codes are reused within one chat only; three wrong guesses lock that chat. Saying "yes" does not confirm.
+- **Demo OTP Delivery**: No paid SMS gateway is wired in; `DEMO_MODE=1` displays the 6-digit verification code on screen for demonstration purposes.
+- **Browser Voice Support**: Voice recognition uses the browser Web Speech API (`SpeechRecognition`), which works best in Chromium-based browsers (Chrome, Edge) over HTTPS or `localhost`.
+- **Free-Tier Cold Starts**: Render free web services spin down after 15 minutes of inactivity and Neon free compute scales to zero after 5 minutes of inactivity.

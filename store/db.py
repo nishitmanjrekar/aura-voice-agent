@@ -16,6 +16,8 @@ class DB:
     """Thin wrapper so the tools run on SQLite (tests) or PostgreSQL."""
 
     def __init__(self, url: str = ":memory:"):
+        if url.startswith("postgres://"):
+            url = "postgresql://" + url[len("postgres://"):]
         self.url = url
         self.integrity_error = sqlite3.IntegrityError
         self.postgres = url.startswith("postgresql")
