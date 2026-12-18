@@ -1,5 +1,8 @@
 # Aura Voice Agent
 
+**Live Demo:** https://aura-voice-agent-47wz.onrender.com/  
+**Staff Operations Desk:** https://aura-voice-agent-47wz.onrender.com/admin
+
 AI-powered e-commerce customer support and operations platform built with **Python**, **FastAPI**, **Google Gemini API**, **SQLite / PostgreSQL**, and vanilla **HTML/CSS/JavaScript** with **Web Speech API** voice support.
 
 ## Overview
